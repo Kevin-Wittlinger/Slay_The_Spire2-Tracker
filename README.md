@@ -86,7 +86,7 @@ Underdocks are the two alternatives for act 1. Enemy, boss and event tabs only c
 The **Relic WR** tab has a source dropdown: Neow, all Ancients, one Ancient, or **No Neow or Ancients** for every
 other relic.
 
-On the Enemies and Killed By tabs, a **Weak** encounter is from the easier pool of regular fights met early in an act;
+On the Enemies tab, a **Weak** encounter is from the easier pool of regular fights met early in an act;
 **Normal** is the harder pool met later.
 
 ## Notes

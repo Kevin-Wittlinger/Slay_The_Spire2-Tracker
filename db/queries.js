@@ -33,6 +33,12 @@ const PROFILE_FILTER = `(@profileId IS NULL OR EXISTS (
 ))`;
 const BASE = `${FILTER} AND ${PROFILE_FILTER}`;
 
+// 1 when fight f (of run r) was lost: HP reached 0, or the run was abandoned during it (the game records
+// that fight as the run's killed_by, and it is the run's last fight). Abandons count as losses, so
+// quitting can't dodge a defeat. With @abandoned = 'exclude' those runs are filtered out anyway.
+const LOST = (f, r) => `(CASE WHEN ${f}.died = 1 OR (${r}.abandoned = 1 AND ${r}.killed_by = ${f}.encounter_id
+  AND ${f}.floor = (SELECT MAX(last.floor) FROM fights last WHERE last.run_id = ${f}.run_id)) THEN 1 ELSE 0 END)`;
+
 // Every character begins with one of these, so they say nothing about a run. Left out of relic stats.
 const { STARTING_RELIC_LIST } = require("../lib/relics");
 const { GAME_DATA } = require("../public/game-data");
@@ -217,10 +223,10 @@ const TABS = {
     sql: `
       SELECT f.type,
              COUNT(*) AS fights,
-             SUM(1 - f.died) AS won,
+             SUM(1 - ${LOST("f", "r")}) AS won,
              ROUND(AVG(f.damage), 1) AS avg_damage_taken,
              ROUND(AVG(f.turns), 1) AS avg_turns,
-             ROUND(100.0 * SUM(1 - f.died) / COUNT(*), 1) AS win_pct
+             ROUND(100.0 * SUM(1 - ${LOST("f", "r")}) / COUNT(*), 1) AS win_pct
       FROM fights f
       JOIN runs r ON r.run_id = f.run_id
       WHERE ${BASE} AND ${inArea("f")}
@@ -235,8 +241,8 @@ const TABS = {
       SELECT f.encounter_id AS encounter,
              f.type,
              COUNT(*) AS fights,
-             SUM(f.died) AS deaths,
-             ROUND(100.0 * SUM(1 - f.died) / COUNT(*), 1) AS win_pct,
+             SUM(${LOST("f", "r")}) AS deaths,
+             ROUND(100.0 * SUM(1 - ${LOST("f", "r")}) / COUNT(*), 1) AS win_pct,
              ROUND(AVG(f.damage), 1) AS avg_damage_taken,
              ROUND(AVG(f.turns), 1) AS avg_turns
       FROM fights f
@@ -304,35 +310,6 @@ const TABS = {
       WHERE e.event_id NOT IN (${ANCIENT_EVENT_LIST}) AND ${BASE} AND ${inArea("x")}
       GROUP BY e.event_id, e.choice, x.enchantment, x.card_id
       ORDER BY times DESC, wins DESC`,
-  },
-
-  killed_by: {
-    title: "Killed By",
-    sql: `
-      SELECT r.killed_by,
-             CASE f.type
-               WHEN 'monster' THEN 'Regular combat'
-               WHEN 'elite' THEN 'Elite'
-               WHEN 'boss' THEN 'Boss'
-               ELSE 'Other'
-             END AS type,
-             COUNT(*) AS deaths
-      FROM runs r
-      LEFT JOIN fights f
-        ON f.run_id = r.run_id
-        AND f.encounter_id = r.killed_by
-        AND f.floor = (
-          SELECT MAX(f2.floor)
-          FROM fights f2
-          WHERE f2.run_id = r.run_id AND f2.encounter_id = r.killed_by
-        )
-      -- Deaths, plus runs abandoned during a fight (killed by that fight). A run abandoned at an event
-      -- or between rooms had no killer, so it isn't listed.
-      WHERE r.win = 0 AND r.killed_by IS NOT NULL
-        AND (r.abandoned = 0 OR r.killed_by LIKE 'ENCOUNTER.%') AND ${BASE}
-        AND (@area IS NULL OR (f.act IS NOT NULL AND ${inArea("f")}))
-      GROUP BY r.killed_by, f.type
-      ORDER BY deaths DESC`,
   },
 
   recent_runs: {

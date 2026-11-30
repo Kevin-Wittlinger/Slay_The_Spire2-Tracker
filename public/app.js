@@ -44,7 +44,6 @@ const ALPHABETICAL_TABS = {
   card_pick_rate: "card",
   relic_win_rate: "relic",
   encounters: "encounter",
-  killed_by: "killed_by",
 };
 
 // Columns that get a dropdown filter above the table.
@@ -64,7 +63,7 @@ const ASCENSION_MAX = GAME_DATA.maxAscension;
 const ASCENSION_SIZE = [23, 34];
 
 // Fight-type icons (public/img/fights/<kind>.png) shown beside the text in "type" columns.
-// Fights are stored as monster / elite / boss; Killed by spells them "Regular combat" / "Elite" / "Boss".
+// Fights are stored as monster / elite / boss ("regular combat" is kept for older labels).
 const FIGHT_ICONS = {
   monster: ["normal", 28, 28],
   "regular combat": ["normal", 28, 28],
@@ -672,6 +671,7 @@ function readHash() {
   if (initial.tab === "ascensions") initial.tab = "characters"; // now shown under Characters (Characters/Asc)
   if (initial.tab === "fight_types") initial.tab = "areas"; // now shown under Areas (Area & Combat Type)
   if (initial.tab === "card_pick_rate") initial.tab = "card_win_rate"; // now shown under Card WR (Card WR & PR)
+  if (initial.tab === "killed_by") initial.tab = "encounters"; // Killed By was folded into Enemies (its Deaths column)
   if (params.get("trend") === "split") trendsState.mode = "split";
   if (params.get("run")) initial.run = params.get("run");
   const view = params.get("view") || "global";
@@ -1188,12 +1188,8 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     headRow.append(th);
 
     if (!FILTERABLE.has(col)) return;
-    const fixed =
-      tab === "killed_by" && col === "type"
-        ? ["Regular combat", "Elite", "Boss", "Other"]
-        : null;
-    let values = fixed;
-    if (!values) {
+    let values;
+    {
       // Distinct values, in the same order the column sorts.
       const byValue = new Map();
       for (const row of data) if (row.cells[i] != null) byValue.set(row.cells[i], row.keys[i]);

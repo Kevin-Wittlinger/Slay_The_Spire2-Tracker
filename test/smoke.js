@@ -279,30 +279,51 @@ async function main() {
   assert(relicRows.includes("RELIC.GOLDEN_PEARL"));
 
   const handler = createHandler(db);
+  // Deaths are counted on Enemies (there is no separate Killed By tab): a fight where HP hit 0, and a run
+  // abandoned during its last fight (the game records that fight as killed_by). Quitting earlier or
+  // elsewhere isn't a death to anyone.
   const killedByDb = await openDb(":memory:");
   const killerSamples = [
-    ["normal", "ENCOUNTER.NORMAL", "monster"],
-    ["elite", "ENCOUNTER.ELITE", "elite"],
-    ["boss", "ENCOUNTER.BOSS", "boss"],
+    // run, encounter, type, died in the fight, abandoned
+    ["normal", "ENCOUNTER.NORMAL", "monster", 1, 0],
+    ["elite", "ENCOUNTER.ELITE", "elite", 1, 0],
+    ["boss", "ENCOUNTER.BOSS", "boss", 1, 0],
+    ["quit", "ENCOUNTER.BOSS", "boss", 0, 1],
   ];
   const killerStatements = [];
-  for (const [runId, encounter, type] of killerSamples) {
+  for (const [runId, encounter, type, died, abandoned] of killerSamples) {
     killerStatements.push(
       {
-        sql: "INSERT INTO runs (run_id, character, win, killed_by) VALUES (?,?,?,?)",
-        args: [runId, "CHARACTER.REGENT", 0, encounter],
+        sql: "INSERT INTO runs (run_id, character, win, abandoned, killed_by) VALUES (?,?,?,?,?)",
+        args: [runId, "CHARACTER.REGENT", 0, abandoned, encounter],
       },
       {
         sql: "INSERT INTO fights (run_id, floor, act, type, encounter_id, died) VALUES (?,?,?,?,?,?)",
-        args: [runId, 1, 1, type, encounter, 1],
+        args: [runId, 2, 1, type, encounter, died],
       },
     );
   }
+  // The quitter beat this boss earlier (floor 1) and quit during the floor 2 fight: only that one is lost.
+  killerStatements.push({
+    sql: "INSERT INTO fights (run_id, floor, act, type, encounter_id, died) VALUES (?,?,?,?,?,?)",
+    args: ["quit", 1, 1, "boss", "ENCOUNTER.BOSS", 0],
+  });
   await killedByDb.batch(killerStatements, "write");
-  const killerTypes = (await runQuery(killedByDb, "killed_by", {}))
-    .map((row) => row.type)
-    .sort();
-  assert.deepStrictEqual(killerTypes, ["Boss", "Elite", "Regular combat"]);
+  const enemyDeaths = Object.fromEntries(
+    (await runQuery(killedByDb, "encounters", {})).map((row) => [row.encounter, [row.fights, row.deaths, row.win_pct]]),
+  );
+  assert.deepStrictEqual(enemyDeaths, {
+    "ENCOUNTER.NORMAL": [1, 1, 0],
+    "ENCOUNTER.ELITE": [1, 1, 0],
+    "ENCOUNTER.BOSS": [3, 2, 33.3],
+  });
+  const bossType = (await runQuery(killedByDb, "fight_types", {})).find((row) => row.type === "boss");
+  assert.deepStrictEqual([bossType.fights, bossType.won], [3, 1], "combat types count it the same way");
+  // With abandoned runs left out, the quit run's fights are gone entirely.
+  assert.strictEqual(
+    (await runQuery(killedByDb, "encounters", { abandoned: "exclude" })).find((row) => row.encounter === "ENCOUNTER.BOSS").fights,
+    1,
+  );
   await killedByDb.close();
 
   // Patch filter: every stat can be limited to one build, and the filter list offers each build.
@@ -672,8 +693,8 @@ async function main() {
   assert(!tabList.some((tab) => tab.id === "card_pick_rate"));
   // The tab bar, in order.
   assert.deepStrictEqual(tabList.map((tab) => tab.title), [
-    "Characters/Asc", "Card WR & PR", "Relic WR", "Area & Combat Type", "Enemies", "Events", "Killed By",
-    "Recent Runs", ...tabList.slice(8).map((tab) => tab.title),
+    "Characters/Asc", "Card WR & PR", "Relic WR", "Area & Combat Type", "Enemies", "Events",
+    "Recent Runs", ...tabList.slice(7).map((tab) => tab.title),
   ]);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/fight_types")).status, 200);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/ascensions")).status, 200, "its table still loads");
@@ -865,7 +886,7 @@ async function main() {
   );
 
   // Abandoned runs count as losses everywhere (so quitting can't dodge a loss), even if the file
-  // says otherwise; only "Killed by" leaves them out, and Recent runs labels them.
+  // says otherwise; Recent runs labels them, and only quitting during a fight counts as a death there.
   const aliceOverview = async () =>
     JSON.parse((await dispatch(handler, `/api/table/overview?scope=profile&profileId=${aliceId}`)).body)[0];
   const before = await aliceOverview();
@@ -887,23 +908,24 @@ async function main() {
   const abandonedRow = (await runQuery(db, "recent_runs", { profileId: aliceId })).find((r) => r.result === "ABANDONED");
   assert.ok(abandonedRow, "Recent runs labels it ABANDONED");
   assert.strictEqual(abandonedRow.killed_by, null, "quitting isn't dying");
-  const deaths = async () =>
-    (await runQuery(db, "killed_by", { profileId: aliceId })).reduce((n, k) => n + k.deaths, 0);
+  // Deaths as Enemies counts them, across every enemy.
+  const deaths = async (params = {}) =>
+    (await runQuery(db, "encounters", { profileId: aliceId, ...params })).reduce((n, k) => n + k.deaths, 0);
   const deathsBefore = await deaths();
   assert.strictEqual(deathsBefore, after.runs - after.wins - after.abandoned, "an abandon outside a fight has no killer");
 
   // Quitting during a fight counts as being killed by it (the game records that fight as killed_by).
+  // This run's last room is the boss, which it was still alive in when it quit.
   const quitMidFight = {
-    ...makeRun({ seed: "QUIT_FIGHT", start: 1794800000 }),
+    ...makeRun({ seed: "QUIT_FIGHT", start: 1794800000, win: true }),
     was_abandoned: true,
-    killed_by_encounter: "ENCOUNTER.QUIT_HERE_ELITE",
+    killed_by_encounter: "ENCOUNTER.CEREMONIAL_BEAST_BOSS",
   };
   await dispatch(handler, "/api/import", "POST", [quitMidFight], undefined, aliceCookie);
-  const killedBy = await runQuery(db, "killed_by", { profileId: aliceId });
-  assert.ok(killedBy.some((k) => k.killed_by === "ENCOUNTER.QUIT_HERE_ELITE"));
   assert.strictEqual(await deaths(), deathsBefore + 1);
-  const quitRow = (await runQuery(db, "recent_runs", { profileId: aliceId })).find((r) => r.killed_by === "ENCOUNTER.QUIT_HERE_ELITE");
+  const quitRow = (await runQuery(db, "recent_runs", { profileId: aliceId })).find((r) => String(r.run_id).startsWith("QUIT_FIGHT:"));
   assert.strictEqual(quitRow.result, "ABANDONED");
+  assert.strictEqual(quitRow.killed_by, "ENCOUNTER.CEREMONIAL_BEAST_BOSS");
 
   // The Abandoned card's switch leaves abandons out of every stat, but the card still shows how many.
   const counted = await aliceOverview();
@@ -916,10 +938,7 @@ async function main() {
   assert.strictEqual(excluded.wins, counted.wins);
   const recentExcluded = await runQuery(db, "recent_runs", { profileId: aliceId, abandoned: "exclude" });
   assert.ok(recentExcluded.every((r) => r.result !== "ABANDONED"));
-  assert.strictEqual(
-    (await runQuery(db, "killed_by", { profileId: aliceId, abandoned: "exclude" })).reduce((n, k) => n + k.deaths, 0),
-    deathsBefore,
-  );
+  assert.strictEqual(await deaths({ abandoned: "exclude" }), deathsBefore);
   // Anything but "exclude" counts them (the default).
   assert.strictEqual(
     JSON.parse((await dispatch(handler, `/api/table/overview?scope=profile&profileId=${aliceId}&abandoned=bogus`)).body)[0].runs,
