@@ -44,15 +44,15 @@ marked **Outdated** with a note saying what changed, until they earn them again.
 - **Solo and multiplayer.** When viewing a profile, the **Mode** filter shows solo runs (the default), multiplayer
   runs, or both, and the **Teammates** tab appears under the multiplayer modes. The combined **Everyone** view is
   solo runs only. A multiplayer run counts your own character, deck, relics, card picks and fights, so co-op-only
-  cards show up in the card tables. **Recent runs** lists who you played with and your win rate with each of them.
+  cards show up in the card tables. **Recent Runs** lists who you played with and your win rate with each of them.
   Teammates show by their site username if they have one, otherwise by their Steam name.
-- **Abandoned runs count as losses** by default, in every stat and count. Recent runs labels them **ABANDONED**. The
+- **Abandoned runs count as losses** by default, in every stat and count. Recent Runs labels them **ABANDONED**. The
   **Abandoned** card on the overview shows how many there are, and its **Count as losses** switch leaves them out
   of every stat instead. Personal achievements always count them as losses.
 
 ## Run page
 
-Every row on **Recent runs** has a **Details** button (clicking the row works too) that opens the whole run, like the
+Every row on **Recent Runs** has a **Details** button (clicking the row works too) that opens the whole run, like the
 game's run history:
 
 - **Summary:** character, ascension, final HP, gold, potion slots, floors and time, plus the date, seed, game mode
@@ -86,7 +86,7 @@ Underdocks are the two alternatives for act 1. Enemy, boss and event tabs only c
 The **Relic WR** tab has a source dropdown: Neow, all Ancients, one Ancient, or **No Neow or Ancients** for every
 other relic.
 
-On the Enemies and Killed by tabs, a **Weak** encounter is from the easier pool of regular fights met early in an act;
+On the Enemies and Killed By tabs, a **Weak** encounter is from the easier pool of regular fights met early in an act;
 **Normal** is the harder pool met later.
 
 ## Notes

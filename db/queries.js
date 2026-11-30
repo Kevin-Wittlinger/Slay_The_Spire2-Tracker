@@ -116,8 +116,11 @@ const TABS = {
       ORDER BY r.ascension`,
   },
 
+  // One tab, two tables: card win rate, then card pick rate below it.
   card_win_rate: {
-    title: "Card WR",
+    title: "Card WR & PR",
+    heading: "Card WR",
+    below: ["card_pick_rate"],
     // A run counts once per card, no matter how many copies were in the final deck.
     // floor_added > 1 leaves out the starting deck.
     sql: `
@@ -136,8 +139,10 @@ const TABS = {
       ORDER BY win_pct DESC, runs DESC`,
   },
 
+  // Shown under Card WR on the "Card WR & PR" tab, not as a tab of its own.
   card_pick_rate: {
     title: "Card pick rate",
+    hidden: true,
     // Only combat rewards (monster / elite / boss), not shop stock. With an area chosen, only the
     // rewards offered inside that area (card_choices.act, like fights).
     sql: `
@@ -178,7 +183,7 @@ const TABS = {
 
   // One tab, two tables: areas, then combat types (Normal / Elite / Boss) below it.
   areas: {
-    title: "Areas and combat types",
+    title: "Area & Combat Type",
     heading: "Areas",
     below: ["fight_types"],
     // How often each area is beaten. A run enters an area when it has rooms there. It clears it by
@@ -204,17 +209,18 @@ const TABS = {
       ORDER BY t.act, t.area`,
   },
 
-  // Shown under Areas on the "Areas and combat types" tab, not as a tab of its own.
+  // Shown under Areas on the "Area & Combat Type" tab, not as a tab of its own.
   fight_types: {
     title: "Normal / Elite / Boss",
     hidden: true,
+    // Win % last, so its bar lines up with the Clear % bar in the Areas table above.
     sql: `
       SELECT f.type,
              COUNT(*) AS fights,
              SUM(1 - f.died) AS won,
-             ROUND(100.0 * SUM(1 - f.died) / COUNT(*), 1) AS win_pct,
              ROUND(AVG(f.damage), 1) AS avg_damage_taken,
-             ROUND(AVG(f.turns), 1) AS avg_turns
+             ROUND(AVG(f.turns), 1) AS avg_turns,
+             ROUND(100.0 * SUM(1 - f.died) / COUNT(*), 1) AS win_pct
       FROM fights f
       JOIN runs r ON r.run_id = f.run_id
       WHERE ${BASE} AND ${inArea("f")}
@@ -301,7 +307,7 @@ const TABS = {
   },
 
   killed_by: {
-    title: "Killed by",
+    title: "Killed By",
     sql: `
       SELECT r.killed_by,
              CASE f.type
@@ -330,7 +336,7 @@ const TABS = {
   },
 
   recent_runs: {
-    title: "Recent runs",
+    title: "Recent Runs",
     sql: `
       SELECT datetime(r.start_time, 'unixepoch', 'localtime') AS started,
              -- "id:name,id:name" for every profile that imported this run

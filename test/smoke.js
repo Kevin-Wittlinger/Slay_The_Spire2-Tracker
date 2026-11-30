@@ -655,12 +655,26 @@ async function main() {
   // Same for areas and combat types (Normal / Elite / Boss).
   assert.deepStrictEqual(tabList.find((tab) => tab.id === "areas"), {
     id: "areas",
-    title: "Areas and combat types",
+    title: "Area & Combat Type",
     kind: "table",
     below: [{ id: "fight_types", title: "Normal / Elite / Boss" }],
     heading: "Areas",
   });
   assert(!tabList.some((tab) => tab.id === "fight_types"));
+  // And card win rate with card pick rate.
+  assert.deepStrictEqual(tabList.find((tab) => tab.id === "card_win_rate"), {
+    id: "card_win_rate",
+    title: "Card WR & PR",
+    kind: "table",
+    below: [{ id: "card_pick_rate", title: "Card pick rate" }],
+    heading: "Card WR",
+  });
+  assert(!tabList.some((tab) => tab.id === "card_pick_rate"));
+  // The tab bar, in order.
+  assert.deepStrictEqual(tabList.map((tab) => tab.title), [
+    "Characters/Asc", "Card WR & PR", "Relic WR", "Area & Combat Type", "Enemies", "Events", "Killed By",
+    "Recent Runs", ...tabList.slice(8).map((tab) => tab.title),
+  ]);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/fight_types")).status, 200);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/ascensions")).status, 200, "its table still loads");
 

@@ -670,7 +670,8 @@ function readHash() {
   if (params.get("tab")) initial.tab = params.get("tab");
   if (initial.tab === "events") initial.tab = "choices"; // the Events tab's old id, in saved links
   if (initial.tab === "ascensions") initial.tab = "characters"; // now shown under Characters (Characters/Asc)
-  if (initial.tab === "fight_types") initial.tab = "areas"; // now shown under Areas (Areas and combat types)
+  if (initial.tab === "fight_types") initial.tab = "areas"; // now shown under Areas (Area & Combat Type)
+  if (initial.tab === "card_pick_rate") initial.tab = "card_win_rate"; // now shown under Card WR (Card WR & PR)
   if (params.get("trend") === "split") trendsState.mode = "split";
   if (params.get("run")) initial.run = params.get("run");
   const view = params.get("view") || "global";
@@ -983,7 +984,8 @@ function buildCell(row, col, value) {
   return td;
 }
 
-function renderTable(rows, host, tab = state.tab) {
+// options.compare: false leaves out the Compare tool (a stacked table whose kind the one above already compares).
+function renderTable(rows, host, tab = state.tab, options = {}) {
   if (!rows.length) {
     // Keep the source dropdown reachable so an empty result can be undone.
     const tools = tab === "relic_win_rate" && $("fSource").value
@@ -997,7 +999,8 @@ function renderTable(rows, host, tab = state.tab) {
   const cols = Object.keys(rows[0]).filter((col) => col !== "run_id");
   const hasRunPage = "run_id" in rows[0];
   // Card and relic tables can pick rows to compare side by side (see renderCompare).
-  const compareKind = COMPARE_TABS[tab] && cols.includes(COMPARE_TABS[tab]) ? COMPARE_TABS[tab] : null;
+  const compareKind =
+    options.compare !== false && COMPARE_TABS[tab] && cols.includes(COMPARE_TABS[tab]) ? COMPARE_TABS[tab] : null;
   const comparing = Boolean(compareKind && compare.open);
   // Everything a redraw needs is worked out once per row: the values, what each sorts by, the
   // lowercase text the search box matches, and (on first display) the <tr> itself. Searching and
@@ -1062,7 +1065,7 @@ function renderTable(rows, host, tab = state.tab) {
         title: `Pick ${compareKind}s in the table and see their stats side by side`,
         onclick: () => {
           compare.open = !compare.open;
-          renderTable(rows, host, tab);
+          renderTable(rows, host, tab, options);
         },
       })
     : null;
@@ -1681,14 +1684,21 @@ async function renderView(loadId) {
       });
     else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
     else if (below.length) {
-      // Each table in its own section, with its heading, swapped in together.
+      // Each table in its own section, with its heading, swapped in together. Card tables get their
+      // colour and rarity columns like any other. The Compare tool goes on the first table of its kind
+      // only (Card WR & PR: its panel already shows both win and pick rate).
+      const belowShown = await Promise.all(belowRows.map(withCardInfo));
+      if (loadId !== state.loadId) return;
+      const comparing = new Set();
       const sections = [
         { id: state.tab, title: tab.heading || tab.title, rows: shown },
-        ...below.map((other, i) => ({ ...other, rows: belowRows[i] })),
+        ...below.map((other, i) => ({ ...other, rows: belowShown[i] })),
       ].map(({ id, title, rows: tableRows }) => {
         const section = el("section", { class: "stacked-table", "aria-label": title });
         const body = el("div");
-        renderTable(tableRows, body, id);
+        const kind = COMPARE_TABS[id];
+        renderTable(tableRows, body, id, { compare: !kind || !comparing.has(kind) });
+        if (kind) comparing.add(kind);
         section.append(el("h3", { class: "stacked-title", text: title }), body);
         return section;
       });
