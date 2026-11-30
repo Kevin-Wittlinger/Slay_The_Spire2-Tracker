@@ -100,7 +100,8 @@ async function api(path, opts = {}) {
   try {
     response = await fetch(path, { ...opts, headers });
   } catch {
-    throw new Error("Can't reach the server. Check your connection.");
+    // Also what an ad or tracker blocker that stopped the request looks like.
+    throw new Error("Can't reach the server. Check your connection, or whether an ad blocker is blocking this site.");
   }
   let body = null;
   try {
@@ -602,6 +603,7 @@ function readHash() {
   const params = new URLSearchParams(location.hash.slice(1));
   const initial = { filters: {} };
   if (params.get("tab")) initial.tab = params.get("tab");
+  if (initial.tab === "events") initial.tab = "choices"; // the Events tab's old id, in saved links
   if (params.get("trend") === "split") trendsState.mode = "split";
   if (params.get("run")) initial.run = params.get("run");
   const view = params.get("view") || "global";
@@ -762,7 +764,7 @@ function compareRowsFor(tab) {
   const key = `${tab}?${statsQuery()}`;
   if (!compareCache.has(key)) {
     if (compareCache.size > 8) compareCache.clear();
-    compareCache.set(key, api(`/api/stats/${tab}?${statsQuery()}`).catch(() => []));
+    compareCache.set(key, api(`/api/table/${tab}?${statsQuery()}`).catch(() => []));
   }
   return compareCache.get(key);
 }
@@ -1160,7 +1162,7 @@ function renderTable(rows, host) {
 
 // ---------- events ----------
 // Each event with the run win rate of runs that met it, opening to show every choice made there and
-// the run win rate after it. The server sends one row per event + choice (db/queries.js "events").
+// the run win rate after it. The server sends one row per event + choice (db/queries.js "choices").
 
 // "NEOW" choices and other Ancients' are relic keys ("GOLDEN_PEARL.title", "SEA_GLASS.DEFECT.title"),
 // shown with the relic's icon; event options ("X.pages.Y.options.Z.title") go through choiceName (run.js),
@@ -1198,7 +1200,7 @@ function bestPctCell(row) {
   return td;
 }
 
-// enchantRows: which card each enchantment went on, per event + choice (db/queries.js event_enchants).
+// enchantRows: which card each enchantment went on, per event + choice (db/queries.js choice_cards).
 function renderEvents(rows, host, enchantRows = []) {
   if (!rows.length) {
     swapView(host, el("div", { class: "empty", text: emptyMessage() }));
@@ -1437,7 +1439,7 @@ function renderEvents(rows, host, enchantRows = []) {
 
 // ---------- data loading ----------
 async function renderOverview(loadId) {
-  const [o] = await api(`/api/stats/overview?${statsQuery()}`);
+  const [o] = await api(`/api/table/overview?${statsQuery()}`);
   if (loadId !== state.loadId) return;
   const runsLabel = { multi: "Multiplayer runs", all: "Solo + multiplayer runs" }[activeFilters().mode] || "Solo runs";
   const counted = $("fAbandoned").value !== "exclude";
@@ -1528,14 +1530,14 @@ async function renderView(loadId) {
     // Trends also shows the top cards and relics, from the Card WR and Relic WR statistics.
     const events = tab?.kind === "events";
     const [rows, allRows, cardRows, relicRows, enchantRows] = await Promise.all([
-      api(`/api/stats/${state.tab}?${statsQuery()}`),
+      api(`/api/table/${state.tab}?${statsQuery()}`),
       trends && character
-        ? api(`/api/stats/${state.tab}?${statsQuery({ allCharacters: true })}`)
+        ? api(`/api/table/${state.tab}?${statsQuery({ allCharacters: true })}`)
         : null,
-      trends ? api(`/api/stats/card_win_rate?${statsQuery()}`).catch(() => []) : null,
-      trends ? api(`/api/stats/relic_win_rate?${statsQuery()}`).catch(() => []) : null,
+      trends ? api(`/api/table/card_win_rate?${statsQuery()}`).catch(() => []) : null,
+      trends ? api(`/api/table/relic_win_rate?${statsQuery()}`).catch(() => []) : null,
       // Events also lists which cards their enchantments went on.
-      events ? api(`/api/stats/event_enchants?${statsQuery()}`).catch(() => []) : null,
+      events ? api(`/api/table/choice_cards?${statsQuery()}`).catch(() => []) : null,
     ]);
     let shown = tab?.kind === "trends" ? rows : await withCardInfo(rows);
     // Solo runs have no teammates, so an all-solo table leaves that column out.

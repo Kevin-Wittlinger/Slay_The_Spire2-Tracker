@@ -230,7 +230,10 @@ const TABS = {
   // Event: run win rate of runs that met it at least once. Choice: run win rate per visit where that
   // choice (or chain of choices, "A > B") was made. Min sample applies to the event; every choice of a
   // shown event is listed, so the breakdown adds up.
-  events: {
+  // Not called "events": ad and tracker blockers block addresses that look like analytics (the old
+  // /api/stats/events was), and the tab then fails with "Can't reach the server". Stats are served from
+  // /api/table/ now, but keep tracker-like words ("event", "track", "pageview"...) out of these ids anyway.
+  choices: {
     title: "Events",
     kind: "events",
     sql: `
@@ -262,7 +265,7 @@ const TABS = {
 
   // For events that enchant a card: which card got which enchantment, after each choice, and the run
   // win rate when it did. Loaded by the Events tab (not a tab of its own).
-  event_enchants: {
+  choice_cards: {
     title: "Event enchantments",
     hidden: true,
     sql: `

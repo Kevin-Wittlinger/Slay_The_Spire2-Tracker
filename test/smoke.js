@@ -453,8 +453,8 @@ async function main() {
   assert.strictEqual(await areaRuns("GLORY"), 1);
   // The API passes ?area= through and ignores anything that is not an area name.
   const areaApi = createHandler(areaDb);
-  assert.strictEqual(JSON.parse((await dispatch(areaApi, "/api/stats/overview?area=GLORY")).body)[0].runs, 1);
-  assert.strictEqual(JSON.parse((await dispatch(areaApi, "/api/stats/overview?area=glory%27%3B--")).body)[0].runs, 2);
+  assert.strictEqual(JSON.parse((await dispatch(areaApi, "/api/table/overview?area=GLORY")).body)[0].runs, 1);
+  assert.strictEqual(JSON.parse((await dispatch(areaApi, "/api/table/overview?area=glory%27%3B--")).body)[0].runs, 2);
   await areaDb.close();
 
   // Relic origin: Neow, each Ancient, shop, elite, boss, treasure, events, rest sites.
@@ -545,7 +545,7 @@ async function main() {
   assert.deepStrictEqual(await originsOf(), expectedOrigins);
   // The API takes upper-case names only.
   const relicApi = createHandler(relicDb);
-  const apiRelics = async (q) => JSON.parse((await dispatch(relicApi, "/api/stats/relic_win_rate" + q)).body).length;
+  const apiRelics = async (q) => JSON.parse((await dispatch(relicApi, "/api/table/relic_win_rate" + q)).body).length;
   assert.strictEqual(await apiRelics("?source=ANCIENT_VAKUU"), 1);
   assert.strictEqual(await apiRelics("?source=ANCIENT"), 2);
   assert.strictEqual(await apiRelics("?source=bogus"), 9);
@@ -572,11 +572,11 @@ async function main() {
   // Caching: shared statistics may be cached briefly, anything tied to the signed-in user never.
   const cacheApi = createHandler(await openDb(":memory:"));
   const cacheOf = async (url) => (await dispatch(cacheApi, url)).headers["Cache-Control"];
-  assert.match(await cacheOf("/api/stats/characters"), /s-maxage=300/);
+  assert.match(await cacheOf("/api/table/characters"), /s-maxage=300/);
   assert.match(await cacheOf("/api/filters"), /s-maxage=300/);
-  assert.strictEqual(await cacheOf("/api/stats/characters?scope=profile"), "no-store");
+  assert.strictEqual(await cacheOf("/api/table/characters?scope=profile"), "no-store");
   assert.strictEqual(await cacheOf("/api/status"), "no-store");
-  assert.strictEqual(await cacheOf("/api/stats/nothing"), "no-store");
+  assert.strictEqual(await cacheOf("/api/table/nothing"), "no-store");
 
   // Google Analytics: the tag is loaded from a file (inline scripts are blocked by the
   // Content-Security-Policy) and both CSPs must allow Google's domains, or it fails silently.
@@ -667,8 +667,20 @@ async function main() {
   const tabs = await dispatch(handler, "/api/tabs");
   const visibleTabs = JSON.parse(tabs.body).map((tab) => tab.id);
   // One Events tab (events that open to their choices); the old separate choices tab is gone.
-  assert.deepStrictEqual(JSON.parse(tabs.body).find((tab) => tab.id === "events")?.kind, "events");
+  assert.deepStrictEqual(JSON.parse(tabs.body).find((tab) => tab.id === "choices")?.kind, "events");
   assert(!visibleTabs.includes("event_choices"));
+  // Addresses that look like analytics (the old /api/stats/events) get blocked by ad blockers, which
+  // breaks the tab for those visitors. No statistic id may contain such words.
+  for (const id of Object.keys(TABS))
+    assert(
+      !/event|track|analytic|pixel|beacon|telemetry|pageview|impression|visitor|collect|metric/i.test(id),
+      `stat id "${id}" looks like a tracker to ad blockers`,
+    );
+  // Stats live at /api/table/<id>; the old /api/stats/<id> still answers for pages loaded before the move.
+  assert.strictEqual(
+    (await dispatch(handler, "/api/stats/overview")).body,
+    (await dispatch(handler, "/api/table/overview")).body,
+  );
   assert.strictEqual(
     (await dispatch(handler, "/api/import", "POST", [makeRun({ seed: "D" })]))
       .status,
@@ -718,13 +730,13 @@ async function main() {
   assert.strictEqual(imported.status, 200);
   assert.strictEqual(JSON.parse(imported.body).imported, 1);
   // Events: a row per event + choice, carrying the event's totals (the run met Neow, chose Golden Pearl).
-  const eventRows = JSON.parse((await dispatch(handler, "/api/stats/events")).body);
+  const eventRows = JSON.parse((await dispatch(handler, "/api/table/choices")).body);
   const neow = eventRows.find((row) => row.event === "EVENT.NEOW" && row.choice === "GOLDEN_PEARL.title");
   assert(neow, "Neow's choice is listed");
   assert.strictEqual(neow.seen, eventRows.filter((row) => row.event === "EVENT.NEOW").reduce((n, row) => Math.max(n, row.seen), 0));
   assert.strictEqual(neow.times, neow.seen);
   assert.strictEqual(neow.win_pct, neow.run_win_pct);
-  assert.deepStrictEqual(JSON.parse((await dispatch(handler, "/api/stats/events?min=999")).body), []);
+  assert.deepStrictEqual(JSON.parse((await dispatch(handler, "/api/table/choices?min=999")).body), []);
   const repeated = await dispatch(
     handler,
     "/api/import",
@@ -735,7 +747,7 @@ async function main() {
   );
   assert.strictEqual(JSON.parse(repeated.body).duplicate, 1);
   assert.strictEqual(
-    (await dispatch(handler, "/api/stats/overview?scope=profile")).status,
+    (await dispatch(handler, "/api/table/overview?scope=profile")).status,
     401,
   );
   assert.strictEqual(
@@ -743,7 +755,7 @@ async function main() {
       (
         await dispatch(
           handler,
-          "/api/stats/overview?scope=profile",
+          "/api/table/overview?scope=profile",
           "GET",
           undefined,
           undefined,
@@ -827,7 +839,7 @@ async function main() {
   // Abandoned runs count as losses everywhere (so quitting can't dodge a loss), even if the file
   // says otherwise; only "Killed by" leaves them out, and Recent runs labels them.
   const aliceOverview = async () =>
-    JSON.parse((await dispatch(handler, `/api/stats/overview?scope=profile&profileId=${aliceId}`)).body)[0];
+    JSON.parse((await dispatch(handler, `/api/table/overview?scope=profile&profileId=${aliceId}`)).body)[0];
   const before = await aliceOverview();
   const abandoned = { ...makeRun({ seed: "ABANDONED", start: 1794700000, win: true }), was_abandoned: true };
   const abandonedImport = await dispatch(handler, "/api/import", "POST", [abandoned], undefined, aliceCookie);
@@ -868,7 +880,7 @@ async function main() {
   // The Abandoned card's switch leaves abandons out of every stat, but the card still shows how many.
   const counted = await aliceOverview();
   const excluded = JSON.parse(
-    (await dispatch(handler, `/api/stats/overview?scope=profile&profileId=${aliceId}&abandoned=exclude`)).body,
+    (await dispatch(handler, `/api/table/overview?scope=profile&profileId=${aliceId}&abandoned=exclude`)).body,
   )[0];
   assert.strictEqual(counted.abandoned, 2);
   assert.strictEqual(excluded.abandoned, 2, "the card shows the number either way");
@@ -882,16 +894,16 @@ async function main() {
   );
   // Anything but "exclude" counts them (the default).
   assert.strictEqual(
-    JSON.parse((await dispatch(handler, `/api/stats/overview?scope=profile&profileId=${aliceId}&abandoned=bogus`)).body)[0].runs,
+    JSON.parse((await dispatch(handler, `/api/table/overview?scope=profile&profileId=${aliceId}&abandoned=bogus`)).body)[0].runs,
     counted.runs,
   );
   assert.strictEqual(
-    (await dispatch(handler, "/api/stats/overview?scope=profile&profileId=9999"))
+    (await dispatch(handler, "/api/table/overview?scope=profile&profileId=9999"))
       .status,
     404,
   );
   assert.strictEqual(
-    (await dispatch(handler, "/api/stats/overview?ascension=abc")).status,
+    (await dispatch(handler, "/api/table/overview?ascension=abc")).status,
     200,
   );
 
@@ -1143,13 +1155,13 @@ async function main() {
 
     // Multiplayer stats belong to a profile; the combined Everyone view is always solo, without teammates.
     const duoId = JSON.parse(register.body).profile.id;
-    const everyone = async (path) => JSON.parse((await dispatch(mpApi, `/api/stats/${path}`)).body);
+    const everyone = async (path) => JSON.parse((await dispatch(mpApi, `/api/table/${path}`)).body);
     assert.strictEqual((await everyone("overview?mode=multi"))[0].runs, 1, "Everyone ignores Mode");
     assert.strictEqual((await everyone("overview?mode=all"))[0].runs, 1);
     assert.deepStrictEqual(await everyone("teammates"), []);
     const stat = async (path) =>
       JSON.parse(
-        (await dispatch(mpApi, `/api/stats/${path}${path.includes("?") ? "&" : "?"}scope=profile&profileId=${duoId}`)).body,
+        (await dispatch(mpApi, `/api/table/${path}${path.includes("?") ? "&" : "?"}scope=profile&profileId=${duoId}`)).body,
       );
     assert.strictEqual((await stat("overview"))[0].runs, 1); // solo is the default
     assert.strictEqual((await stat("overview?mode=multi"))[0].runs, 3);
@@ -1461,7 +1473,7 @@ async function main() {
     // Importing a run again rebuilds its rows instead of adding more.
     assert.strictEqual((await importer.importRun(first, 1)).status, "duplicate");
     assert.strictEqual(Number((await enchDb.execute("SELECT COUNT(*) n FROM run_enchants")).rows[0].n), 3);
-    const rows = await runQuery(enchDb, "event_enchants", {});
+    const rows = await runQuery(enchDb, "choice_cards", {});
     assert.deepStrictEqual(
       rows.map((r) => [r.event, r.choice, r.enchantment, r.card, r.times, r.wins, r.win_pct]),
       [
@@ -1470,7 +1482,7 @@ async function main() {
       ],
     );
     // The usual filters apply (no Silent runs here).
-    assert.deepStrictEqual(await runQuery(enchDb, "event_enchants", { character: "CHARACTER.SILENT" }), []);
+    assert.deepStrictEqual(await runQuery(enchDb, "choice_cards", { character: "CHARACTER.SILENT" }), []);
     await enchDb.close();
   }
 
