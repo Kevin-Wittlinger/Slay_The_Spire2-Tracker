@@ -32,6 +32,10 @@ const COLUMN_LABELS = {
   played_as: "Played as",
   last_played: "Last played",
   vs_alone: "vs cards alone",
+  upgraded_rate: "Upgraded",
+  base_win_pct: "Win % not upgraded",
+  upgraded_win_pct: "Win % upgraded",
+  upgrade_gain: "Upgrade gain",
 };
 
 // Hover text for column headers whose meaning isn't obvious from the name.
@@ -953,6 +957,9 @@ const CELL_RENDERERS = {
   area: areaCell,
   cards: cardGroupCell,
   vs_alone: signedPctCell,
+  upgrade_gain: signedPctCell,
+  // How often the card ended upgraded: a share, not good or bad, so plain text without the coloured bar.
+  upgraded_rate: (value) => (typeof value === "number" ? el("span", { text: `${value}% of runs` }) : null),
 };
 
 // What the search box matches for a cell, where that differs from the text shown.
@@ -1311,6 +1318,36 @@ function renderSynergies(rows, host) {
       el("span", { class: "dim", text: "Example: +41 means the group wins 41 percentage points more often than its cards do separately." }),
     ),
     ...lists,
+  );
+}
+
+// ---------- upgrades ----------
+// Per card: win rate with and without an upgraded copy in the final deck (lib/upgrades.js), surest big
+// gains first. Nearly every card gains, because longer runs get more upgrades, so the box above the
+// table gives the typical gain to compare against.
+function renderUpgrades(rows, host) {
+  const gains = rows.map((row) => row.upgrade_gain).sort((a, b) => a - b);
+  const mid = gains.length >> 1;
+  const typical = gains.length ? (gains.length % 2 ? gains[mid] : Math.round(((gains[mid - 1] + gains[mid]) / 2) * 10) / 10) : null;
+  const body = el("div");
+  renderTable(rows, body, "upgrades");
+  swapView(
+    host,
+    el(
+      "p",
+      { class: "synergy-explain" },
+      el("strong", { text: "Upgrade gain: " }),
+      "how much more often runs are won when this card is upgraded than when it isn't. ",
+      ...(typical === null
+        ? []
+        : [
+            "A typical card gains ",
+            el("strong", { text: `${typical > 0 ? "+" : ""}${typical}` }),
+            ", partly because longer runs get more upgrades, so cards well above that are the ones worth upgrading first. ",
+          ]),
+      el("span", { class: "dim", text: "Cards most surely worth upgrading are listed first." }),
+    ),
+    body,
   );
 }
 
@@ -1764,6 +1801,7 @@ async function renderView(loadId) {
       });
     else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
     else if (tab?.kind === "synergies") renderSynergies(rows, host);
+    else if (tab?.kind === "upgrades") renderUpgrades(shown, host);
     else if (below.length) {
       // Each table in its own section, with its heading, swapped in together. Card tables get their
       // colour and rarity columns like any other. The Compare tool goes on the first table of its kind

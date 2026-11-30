@@ -693,10 +693,55 @@ async function main() {
   assert(!tabList.some((tab) => tab.id === "card_pick_rate"));
   // The tab bar, in order.
   assert.deepStrictEqual(tabList.map((tab) => tab.title), [
-    "Characters/Asc", "Card WR & PR", "Card Synergies", "Relic WR", "Area & Combat Type", "Enemies", "Events",
-    "Recent Runs", ...tabList.slice(8).map((tab) => tab.title),
+    "Characters/Asc", "Card WR & PR", "Card Synergies", "Upgrades", "Relic WR", "Area & Combat Type", "Enemies", "Events",
+    "Recent Runs", ...tabList.slice(9).map((tab) => tab.title),
   ]);
   assert.strictEqual(tabList.find((tab) => tab.id === "card_synergies").kind, "synergies");
+
+  // Upgrades (lib/upgrades.js): win rate with and without an upgraded copy, surest gains first.
+  {
+    const upDb = await openDb(":memory:");
+    const statements = [];
+    let n = 0;
+    // [card, copies upgraded?, won?, how many runs like this]
+    const plan = [
+      ["CARD.SURE", 1, 1, 30], ["CARD.SURE", 0, 0, 25], ["CARD.SURE", 0, 1, 5], // 100% vs 16.7%, many runs
+      ["CARD.LUCKY", 1, 1, 5], ["CARD.LUCKY", 0, 0, 5], // 100% vs 0%, but few runs
+      ["CARD.WORSE", 1, 0, 6], ["CARD.WORSE", 0, 1, 6], // worse upgraded
+      ["CARD.RARE", 1, 1, 4], ["CARD.RARE", 0, 0, 9], // only 4 upgraded runs: too few
+    ];
+    for (const [card, upgraded, win, times] of plan) {
+      for (let i = 0; i < times; i++) {
+        const id = `up${n++}`;
+        statements.push(
+          { sql: "INSERT INTO runs (run_id, character, win) VALUES (?,?,?)", args: [id, "CHARACTER.IRONCLAD", win] },
+          // Two copies: the run counts as upgraded if any copy is.
+          { sql: "INSERT INTO run_cards (run_id, card_id, upgrade, floor_added) VALUES (?,?,?,?)", args: [id, card, upgraded, 3] },
+          { sql: "INSERT INTO run_cards (run_id, card_id, upgrade, floor_added) VALUES (?,?,?,?)", args: [id, card, 0, 5] },
+        );
+      }
+    }
+    await upDb.batch(statements, "write");
+    const rows = await runQuery(upDb, "upgrades", {});
+    assert.deepStrictEqual(
+      rows.map((r) => [r.card, r.runs, r.upgraded_rate, r.base_win_pct, r.upgraded_win_pct, r.upgrade_gain]),
+      [
+        ["CARD.SURE", 60, 50, 16.7, 100, 83.3],
+        ["CARD.LUCKY", 10, 50, 0, 100, 100],
+        ["CARD.WORSE", 12, 50, 100, 0, -100],
+      ],
+      "surest gain first; too few upgraded runs left out",
+    );
+    assert.deepStrictEqual(
+      (await runQuery(upDb, "upgrades", { min: 6 })).map((r) => r.card),
+      ["CARD.SURE", "CARD.WORSE"],
+      "Min sample applies to both sides (Lucky has 5 of each)",
+    );
+    const { typicalGain } = require("../lib/upgrades");
+    assert.strictEqual(typicalGain(rows), 83.3);
+    assert.strictEqual(typicalGain([]), null);
+    await upDb.close();
+  }
 
   // Card Synergies (lib/synergies.js): groups of picked cards that shared a final deck.
   {

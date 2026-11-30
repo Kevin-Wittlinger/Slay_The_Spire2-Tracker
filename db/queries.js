@@ -43,6 +43,7 @@ const LOST = (f, r) => `(CASE WHEN ${f}.died = 1 OR (${r}.abandoned = 1 AND ${r}
 const { STARTING_RELIC_LIST } = require("../lib/relics");
 const { GAME_DATA } = require("../public/game-data");
 const { cardSynergies } = require("../lib/synergies");
+const { upgradeGains } = require("../lib/upgrades");
 // Card rarity and colour from the wiki (Card Synergies leaves curses and status cards out).
 const CARD_INFO = require("../public/card-info.json");
 
@@ -161,6 +162,32 @@ const TABS = {
       JOIN runs r ON r.run_id = c.run_id
       WHERE c.floor_added > 1 AND ${BASE}`,
     post: (rows, options) => cardSynergies(rows, options, CARD_INFO),
+  },
+
+  // Upgrades: for each card in final decks, how often it ended upgraded, the run win rate with and without
+  // an upgraded copy, and the difference (upgrade_gain). Starting cards count here (should Bash be
+  // upgraded?). A card needs @min runs (at least 5) both upgraded and not. lib/upgrades.js works out the
+  // gain and the order: surest big gains first, so a few lucky runs don't top the list.
+  upgrades: {
+    title: "Upgrades",
+    kind: "upgrades",
+    sql: `
+      WITH per_run AS (
+        SELECT c.run_id, c.card_id AS card, MAX(c.upgrade > 0) AS upgraded, r.win
+        FROM run_cards c
+        JOIN runs r ON r.run_id = c.run_id
+        WHERE ${BASE}
+        GROUP BY c.run_id, c.card_id
+      )
+      SELECT card,
+             COUNT(*) AS runs,
+             SUM(upgraded) AS upgraded_runs,
+             SUM(CASE WHEN upgraded = 1 THEN win ELSE 0 END) AS upgraded_wins,
+             SUM(CASE WHEN upgraded = 0 THEN win ELSE 0 END) AS base_wins
+      FROM per_run
+      GROUP BY card
+      HAVING SUM(upgraded) >= MAX(@min, 5) AND COUNT(*) - SUM(upgraded) >= MAX(@min, 5)`,
+    post: (rows) => upgradeGains(rows),
   },
 
   // Shown under Card WR on the "Card WR & PR" tab, not as a tab of its own.
