@@ -42,6 +42,9 @@ const LOST = (f, r) => `(CASE WHEN ${f}.died = 1 OR (${r}.abandoned = 1 AND ${r}
 // Every character begins with one of these, so they say nothing about a run. Left out of relic stats.
 const { STARTING_RELIC_LIST } = require("../lib/relics");
 const { GAME_DATA } = require("../public/game-data");
+const { cardSynergies } = require("../lib/synergies");
+// Card rarity and colour from the wiki (Card Synergies leaves curses and status cards out).
+const CARD_INFO = require("../public/card-info.json");
 
 // Game ids are [A-Z_] only (checked here), so they are safe to write into the SQL below.
 const sqlId = (id) => {
@@ -143,6 +146,21 @@ const TABS = {
       GROUP BY card
       HAVING runs >= @min
       ORDER BY win_pct DESC, runs DESC`,
+  },
+
+  // Groups of 2, 3 or 4 picked cards that shared a final deck, best and worst by run win rate. The SQL
+  // only lists each run's picked cards (starting deck left out, like Card WR); lib/synergies.js finds the
+  // groups. @size: cards per group (2, the default, 3 or 4). Min sample raises the runs a group needs.
+  card_synergies: {
+    title: "Card Synergies",
+    kind: "synergies",
+    options: ["size", "min"],
+    sql: `
+      SELECT DISTINCT c.run_id, c.card_id AS card, r.win
+      FROM run_cards c
+      JOIN runs r ON r.run_id = c.run_id
+      WHERE c.floor_added > 1 AND ${BASE}`,
+    post: (rows, options) => cardSynergies(rows, options, CARD_INFO),
   },
 
   // Shown under Card WR on the "Card WR & PR" tab, not as a tab of its own.
@@ -384,14 +402,19 @@ const TABS = {
 };
 
 // Runs one named query. Only the parameters that query actually uses are bound.
+// A statistic may also have `post(rows, options)`: JavaScript that turns the SQL's rows into the table
+// (for work SQL can't do cheaply, like Card Synergies), and `options`: parameters only post uses.
 async function runQuery(db, id, raw = {}) {
   const t = TABS[id];
   if (!t) return null;
   const names = [...new Set([...t.sql.matchAll(/@(\w+)/g)].map((m) => m[1]))];
   const params = {};
-  const defaults = { min: 1, mode: "solo" };
+  const defaults = { min: 1, mode: "solo", size: 2 };
   for (const n of names) params[n] = raw[n] ?? defaults[n] ?? null;
-  return rowsToObjects(await db.execute({ sql: t.sql, args: params }));
+  const rows = rowsToObjects(await db.execute({ sql: t.sql, args: params }));
+  if (!t.post) return rows;
+  const options = Object.fromEntries((t.options || []).map((n) => [n, raw[n] ?? defaults[n] ?? null]));
+  return t.post(rows, options);
 }
 
 module.exports = { TABS, runQuery };

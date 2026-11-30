@@ -479,6 +479,27 @@ td.num {
   color: var(--accent);
   font-size: 15px;
 }
+.stacked-hint {
+  margin: -6px 0 10px;
+}
+
+/* Card Synergies: a group of cards in one cell, joined by "+". */
+.synergy-tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  white-space: normal;
+}
+.card-group-plus {
+  color: var(--dim);
+  font-weight: 600;
+}
 
 /* ---------- compare (Card WR, Card pick rate, Relic WR) ---------- */
 .compare-cell {

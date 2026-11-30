@@ -693,9 +693,42 @@ async function main() {
   assert(!tabList.some((tab) => tab.id === "card_pick_rate"));
   // The tab bar, in order.
   assert.deepStrictEqual(tabList.map((tab) => tab.title), [
-    "Characters/Asc", "Card WR & PR", "Relic WR", "Area & Combat Type", "Enemies", "Events",
-    "Recent Runs", ...tabList.slice(7).map((tab) => tab.title),
+    "Characters/Asc", "Card WR & PR", "Card Synergies", "Relic WR", "Area & Combat Type", "Enemies", "Events",
+    "Recent Runs", ...tabList.slice(8).map((tab) => tab.title),
   ]);
+  assert.strictEqual(tabList.find((tab) => tab.id === "card_synergies").kind, "synergies");
+
+  // Card Synergies (lib/synergies.js): groups of picked cards that shared a final deck.
+  {
+    const { cardSynergies, wilson } = require("../lib/synergies");
+    const decks = [];
+    // A + B together: 8 runs, all won. A + C together: 8 runs, all lost. B and C apart: 4 runs each, 2 won.
+    for (let i = 0; i < 8; i++) decks.push([`ab${i}`, 1, ["CARD.A", "CARD.B", "CARD.CURSE"]]);
+    for (let i = 0; i < 8; i++) decks.push([`ac${i}`, 0, ["CARD.A", "CARD.C"]]);
+    for (let i = 0; i < 4; i++) decks.push([`b${i}`, i % 2, ["CARD.B"]], [`c${i}`, i % 2, ["CARD.C"]]);
+    // A group seen in only 2 runs, both won: too few to be listed.
+    decks.push(["rare1", 1, ["CARD.X", "CARD.Y"]], ["rare2", 1, ["CARD.X", "CARD.Y"]]);
+    const rows = decks.flatMap(([run_id, win, cards]) => cards.map((card) => ({ run_id, card, win })));
+    const info = { "CARD.CURSE": ["Curse", "Curse"] };
+    const result = cardSynergies(rows, { size: 2 }, info);
+    const show = (list) => result.filter((r) => r.list === list).map((r) => [r.cards, r.runs, r.wins, r.win_pct, r.vs_alone]);
+    // A alone wins 8/16 (50%), B 10/12 (83.3%), C 2/12 (16.7%).
+    assert.deepStrictEqual(show("best"), [["CARD.A,CARD.B", 8, 8, 100, 33.3]]);
+    assert.deepStrictEqual(show("worst"), [["CARD.A,CARD.C", 8, 0, 0, -33.3]]);
+    assert(!result.some((r) => r.cards.includes("CARD.CURSE")), "curses are never picked");
+    assert(!result.some((r) => r.cards.includes("CARD.X")), "2 runs is too few");
+    // Bigger groups: A + B + C was never in one deck, so nothing of size 3.
+    assert.deepStrictEqual(cardSynergies(rows, { size: 3 }, info), []);
+    // Min sample raises the bar: 9 runs leaves nothing.
+    assert.deepStrictEqual(cardSynergies(rows, { size: 2, min: 9 }, info), []);
+    // Sure beats lucky: 9 of 10 ranks above 3 of 3.
+    assert(wilson(9, 10)[0] > wilson(3, 3)[0]);
+    // Through the API, with the group size as a filter (anything but 3 or 4 means 2).
+    const api = async (q) => JSON.parse((await dispatch(createHandler(db), `/api/table/card_synergies${q}`)).body);
+    assert(Array.isArray(await api("")));
+    assert(Array.isArray(await api("?size=4")));
+    assert.deepStrictEqual(await api("?size=9"), await api(""));
+  }
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/fight_types")).status, 200);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/ascensions")).status, 200, "its table still loads");
 

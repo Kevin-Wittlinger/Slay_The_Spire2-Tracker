@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png?v=1" />
     <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png?v=1" />
     <link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=1" />
-    <link rel="stylesheet" href="style.css?v=27" />
+    <link rel="stylesheet" href="style.css?v=28" />
     <script src="analytics.js"></script>
   </head>
   <body>
@@ -160,6 +160,8 @@
         >
         <!-- Holds the relic source choice; the visible dropdown lives in the Relic WR table toolbar. -->
         <select id="fSource" hidden aria-hidden="true"></select>
+        <!-- Holds the Card Synergies group size; the visible dropdown is above that tab's tables. -->
+        <input id="fSize" type="hidden" value="" />
         <!-- Holds the abandoned-runs choice; the visible toggle lives on the Abandoned card. -->
         <input id="fAbandoned" type="hidden" value="" />
         <label
@@ -200,6 +202,6 @@
     <script src="trends.js?v=5"></script>
     <script src="event-options.js?v=1"></script>
     <script src="run.js?v=4"></script>
-    <script src="app.js?v=43"></script>
+    <script src="app.js?v=44"></script>
   </body>
 </html>

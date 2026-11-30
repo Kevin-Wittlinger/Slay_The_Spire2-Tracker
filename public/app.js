@@ -31,6 +31,7 @@ const COLUMN_LABELS = {
   teammates: "Played with (your WR together)",
   played_as: "Played as",
   last_played: "Last played",
+  vs_alone: "vs cards alone",
 };
 
 // Game content (characters, areas, Ancients, co-op cards...) lives in game-data.js, loaded before this file.
@@ -607,6 +608,7 @@ const FILTER_INPUTS = {
   patch: "fPatch",
   area: "fArea",
   source: "fSource", // relic source, only used on Relic WR
+  size: "fSize", // cards per group on Card Synergies ("" = 2)
   min: "fMin",
   abandoned: "fAbandoned", // "" = abandoned runs count as losses, "exclude" = left out (Abandoned card toggle)
 };
@@ -635,6 +637,7 @@ function activeFilters({ allCharacters = false } = {}) {
     if (!value) continue;
     if (name === "character" && allCharacters) continue;
     if (name === "source" && state.tab !== "relic_win_rate") continue;
+    if (name === "size" && state.tab !== "card_synergies") continue;
     // Everyone is always solo runs; the dropdown keeps its value for when a profile is viewed again.
     if (name === "mode" && !multiplayerAllowed()) continue;
     if (name === "min" && !(Number(value) > 1)) continue;
@@ -940,13 +943,33 @@ const CELL_RENDERERS = {
   killed_by: encounterCell,
   played_as: characterListCell,
   area: areaCell,
+  cards: cardGroupCell,
+  vs_alone: signedPctCell,
 };
 
 // What the search box matches for a cell, where that differs from the text shown.
 const SEARCH_TEXT = {
   card: (value) => `${pretty(value)}${COOP_CARDS.has(value) ? " co-op" : ""}`,
+  cards: (value) => String(value).split(",").map(pretty).join(" + "),
   played_as: (value) => String(value).split(",").map(pretty).join(", "),
 };
+
+// A group of cards ("CARD.A,CARD.B" on Card Synergies): each card's picture and name, joined by "+".
+function cardGroupCell(value) {
+  const cards = String(value || "").split(",").filter(Boolean);
+  if (!cards.length) return null;
+  return el(
+    "span",
+    { class: "card-group" },
+    ...cards.flatMap((card, i) => [i ? el("span", { class: "card-group-plus", text: "+" }) : null, cardCell(card) || el("span", { text: pretty(card) })]),
+  );
+}
+
+// A difference in percentage points: "+12.5" in green, "-8" in red.
+function signedPctCell(value) {
+  if (typeof value !== "number") return null;
+  return el("span", { class: value > 0 ? "pct good" : value < 0 ? "pct bad" : "pct", text: `${value > 0 ? "+" : ""}${value}` });
+}
 
 // Columns holding teammates ("teammates": several, with your record; "teammate": one).
 const TEAMMATE_COLUMNS = ["teammates", "teammate"];
@@ -1227,6 +1250,53 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     ...(comparePanel ? [comparePanel] : []),
     el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, headRow), tbody)),
     ...(cols.includes("encounter") || cols.includes("killed_by") ? [el("p", { class: "hint", text: ENEMY_NOTE })] : []),
+  );
+}
+
+// ---------- card synergies ----------
+// Groups of 2, 3 or 4 cards that shared a final deck (lib/synergies.js): the best groups, then the worst,
+// as two tables with their own search and sort. The size dropdown above them keeps its value in the hidden
+// #fSize, so it is in the URL and the request like any other filter.
+const SYNERGY_SIZES = [
+  ["", "2 cards"],
+  ["3", "3 cards"],
+  ["4", "4 cards"],
+];
+
+function renderSynergies(rows, host) {
+  const size = el(
+    "select",
+    { "aria-label": "Cards per group", title: "How many cards make up each group" },
+    ...SYNERGY_SIZES.map(([value, text]) => el("option", { value, text })),
+  );
+  size.value = $("fSize").value;
+  size.addEventListener("change", () => {
+    $("fSize").value = size.value;
+    refreshStats();
+  });
+  const lists = [
+    ["best", "card_synergies", "Best together", "Groups that win the most when in the same deck, surest first."],
+    ["worst", "card_synergies_worst", "Worst together", "Groups that lose the most when in the same deck, surest first."],
+  ].map(([list, id, title, hint]) => {
+    const listRows = rows.filter((row) => row.list === list).map(({ list: _, ...row }) => row);
+    const body = el("div");
+    renderTable(listRows, body, id);
+    return el(
+      "section",
+      { class: "stacked-table", "aria-label": title },
+      el("h3", { class: "stacked-title", text: title }),
+      el("p", { class: "hint stacked-hint", text: hint }),
+      body,
+    );
+  });
+  swapView(
+    host,
+    el("div", { class: "table-tools synergy-tools" }, el("label", {}, "Cards per group ", size)),
+    ...lists,
+    el("p", {
+      class: "hint",
+      text: "Cards picked into the same deck (the starting deck, curses and status cards left out). Win % is the run win rate when all of them were in the final deck. vs cards alone: that win rate minus the average of each card's own win rate, so a positive number means they do better together than apart. Ranked with the number of runs in mind, so 9 wins in 9 runs comes before 2 in 2. A group needs at least 3, 4 or 5 runs (for 2, 3 or 4 cards), or the Min sample if higher.",
+    }),
   );
 }
 
@@ -1679,6 +1749,7 @@ async function renderView(loadId) {
         minRuns: Number($("fMin").value) || 1,
       });
     else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
+    else if (tab?.kind === "synergies") renderSynergies(rows, host);
     else if (below.length) {
       // Each table in its own section, with its heading, swapped in together. Card tables get their
       // colour and rarity columns like any other. The Compare tool goes on the first table of its kind
