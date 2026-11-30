@@ -34,6 +34,14 @@ const COLUMN_LABELS = {
   vs_alone: "vs cards alone",
 };
 
+// Hover text for column headers whose meaning isn't obvious from the name.
+const COLUMN_HINTS = {
+  vs_alone:
+    "How much better (+) or worse (−) these cards do together than apart. It's this group's win rate minus " +
+    "the average win rate of each card on its own, in percentage points. Example: the cards win 59% of runs " +
+    "on their own and 100% together, so +41.",
+};
+
 // Game content (characters, areas, Ancients, co-op cards...) lives in game-data.js, loaded before this file.
 
 // Cards that only exist in multiplayer (they help or target a teammate). Shown with a "Co-op" tag.
@@ -1186,6 +1194,11 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   const filteredCols = new Set(); // columns that got a dropdown
   cols.forEach((col, i) => {
     const th = el("th", { scope: "col", tabindex: "0", text: columnLabel(col) });
+    // A column that needs explaining gets it on hover, and a small "?" so people know to look.
+    if (COLUMN_HINTS[col]) {
+      th.title = COLUMN_HINTS[col];
+      th.append(el("span", { class: "col-hint", "aria-hidden": "true", text: "?" }));
+    }
     // Clicking cycles: first direction -> opposite direction -> back to default order.
     // Text starts A-Z; numbers start highest first.
     const firstAscending = typeof data.find((row) => row.cells[i] != null)?.cells[i] === "string";
@@ -1292,10 +1305,18 @@ function renderSynergies(rows, host) {
   swapView(
     host,
     el("div", { class: "table-tools synergy-tools" }, el("label", {}, "Cards per group ", size)),
+    // Spelled out above the tables too: a header's hover text can't be read on a phone.
+    el(
+      "p",
+      { class: "synergy-explain" },
+      el("strong", { text: "vs cards alone: " }),
+      "how much better (+) or worse (−) these cards do together than apart. It compares the group's win rate with the average win rate of each card on its own. ",
+      el("span", { class: "dim", text: "Example: +41 means the group wins 41 percentage points more often than its cards do separately." }),
+    ),
     ...lists,
     el("p", {
       class: "hint",
-      text: "Cards picked into the same deck (the starting deck, curses and status cards left out). Win % is the run win rate when all of them were in the final deck. vs cards alone: that win rate minus the average of each card's own win rate, so a positive number means they do better together than apart. Ranked with the number of runs in mind, so 9 wins in 9 runs comes before 2 in 2. A group needs at least 3, 4 or 5 runs (for 2, 3 or 4 cards), or the Min sample if higher.",
+      text: "Cards picked into the same deck (the starting deck, curses and status cards left out). Win % is the run win rate when all of them were in the final deck. Ranked with the number of runs in mind, so 9 wins in 9 runs comes before 2 in 2. A group needs at least 3, 4 or 5 runs (for 2, 3 or 4 cards), or the Min sample if higher.",
     }),
   );
 }
