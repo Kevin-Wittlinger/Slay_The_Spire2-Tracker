@@ -1524,11 +1524,68 @@ async function main() {
     assert.strictEqual(actNames(events[1].acts), "Hive, Glory");
     assert.strictEqual(eventId("Doll Room"), "EVENT.DOLL_ROOM");
     assert.strictEqual(eventId("The Merchant???"), "EVENT.FAKE_MERCHANT");
-    // The saved file: every entry is [name, acts, description, flavour, picture], and its picture exists.
+    // Choices on an event's page: titles, gains/costs, relics given (not ones only in notes), sub-headings,
+    // effect lists and tables.
+    const { parseOptions } = require("../scripts/update-event-info");
+    const { relicId } = require("../scripts/update-relic-info");
+    const page = [
+      "== Options ==",
+      "{{Frame|Grab the Sword}} {{TS|positive||Obtain {{R2|Sword of Stone}} (relic).}}",
+      "<br>",
+      "{{Frame|Read the Back}} Choose an Attack to {{KW|Enchant|Enchant|2}} with {{KW|Sharp|Sharp|2}} 2.",
+      "* The relic is one of {{R2|Maw Bank}} or {{R2|The Boot}}.",
+      "* Level 3: {{Frame|Enter the Center}} {{TS|negative||Lose 7 HP.}} {{TS|positive||Obtain {{R2|Pollinous Core}}.}}",
+      "{{Frame|Give <specific Relic>}} Obtain 2 relics.",
+      "=== Noble Trial ===",
+      "{{Frame|DECIDE: Guilty}} {{TS|positive||Heal 10 HP.}}",
+      "=== Riders ===",
+      "* '''Sapping''' — Apply 2 {{BD2|Weak}}.",
+      "{| class=\"wikitable\"",
+      "|-",
+      "| Spicy Snappy || {{2|Upgrade}} a random card. || 3 ||",
+      "|}",
+      "== Dialogue ==",
+      "{{Frame|Not an option}} words",
+    ].join("\n");
+    const options = parseOptions(page, relicId, { "Grab the Sword": ["GRAB"] });
+    assert.deepStrictEqual(options, [
+      ["Grab the Sword", [["Obtain Sword of Stone (relic).", "good"]], ["RELIC.SWORD_OF_STONE"], "", ["GRAB"]],
+      ["Read the Back", [["Choose an Attack to Enchant with Sharp 2.", ""]], [], "", []],
+      ["Enter the Center", [["Lose 7 HP.", "bad"], ["Obtain Pollinous Core.", "good"]], ["RELIC.POLLINOUS_CORE"], "", []],
+      ["Give (specific Relic)", [["Obtain 2 relics.", ""]], [], "", []],
+      ["DECIDE: Guilty", [["Heal 10 HP.", "good"]], [], "Noble Trial", []],
+      ["Sapping", [["Apply 2 Weak.", ""]], [], "Riders", []],
+      ["Spicy Snappy", [["Upgrade a random card.", ""]], [], "Riders", []],
+    ]);
+    assert.deepStrictEqual(parseOptions("no options here", relicId), []);
+
+    // Matching the game's choice ids to those options (public/event-options.js).
+    const { eventOption } = require("../public/event-options");
+    const titleOf = (opts, step) => eventOption(opts, step)?.[0] ?? null;
+    const book = [["Read the Back", [], []], ["Read a Random Passage", [], []], ["Read the Entire Book", [], []], ["Move On", [], []]];
+    assert.strictEqual(titleOf(book, "SELF_HELP_BOOK.pages.INITIAL.options.READ_PASSAGE.title"), "Read a Random Passage");
+    assert.strictEqual(titleOf(book, "SELF_HELP_BOOK.pages.INITIAL.options.READ_ENTIRE_BOOK.titl"), "Read the Entire Book", "a cut-off id");
+    const flower = [["Extract Nectar", [], [], "", ["EXTRACT_CURRENT_PRIZE"]], ["Reach Deeper", [], []], ["Enter the Center", [], ["RELIC.POLLINOUS_CORE"]]];
+    assert.strictEqual(titleOf(flower, "COLOSSAL_FLOWER.pages.REACH_DEEPER_1.options.REACH_DEEPER_2.title"), "Reach Deeper");
+    assert.strictEqual(titleOf(flower, "X.pages.INITIAL.options.EXTRACT_CURRENT_PRIZE_1.title"), "Extract Nectar", "listed id");
+    assert.strictEqual(titleOf(flower, "X.pages.REACH_DEEPER_2.options.POLLINOUS_CORE.title"), "Enter the Center", "by the relic it gives");
+    const dummy = [["Setting 1", [], []], ["Setting 2", [], []]];
+    assert.strictEqual(titleOf(dummy, "X.pages.INITIAL.options.SETTING_2.title"), "Setting 2", "a number that is part of the name");
+    const trial = [["DECIDE: Guilty", [["A"]], [], "Merchant Trial"], ["DECIDE: Guilty", [["B"]], [], "Noble Trial"]];
+    assert.strictEqual(eventOption(trial, "TRIAL.pages.NOBLE.options.GUILTY.title")[1][0][0], "B", "the trial named by the page");
+    const colors = [["Red", [["Obtain 3 Ironclad cards.", "good"]], []], ["Green", [["Obtain 3 Silent cards.", "good"]], []]];
+    assert.strictEqual(titleOf(colors, "X.pages.INITIAL.options.SILENT.title"), "Green", "by the option's text");
+    const fight = [["Keep the Key", [["Fight the knight.", ""]], []]];
+    assert.strictEqual(titleOf(fight, "X.pages.KEEP_THE_KEY.options.FIGHT.title"), null, "a follow-up step is not described");
+    assert.strictEqual(titleOf(book, "GOLDEN_PEARL.title"), null);
+    assert.strictEqual(titleOf([], "X.pages.INITIAL.options.READ.title"), null);
+
+    // The saved file: every entry is [name, acts, description, flavour, picture, options], and its picture exists.
     const saved = require("../public/event-info.json");
     for (const [id, entry] of Object.entries(saved)) {
       assert.match(id, /^EVENT\.[A-Z0-9_]+$/);
-      assert.strictEqual(entry.length, 5, id);
+      assert.strictEqual(entry.length, 6, id);
+      assert(Array.isArray(entry[5]), id);
       if (entry[4]) {
         for (const dir of ["img/events", "img/events/small"])
           assert(fs.existsSync(require("path").join(__dirname, "..", "public", dir, entry[4])), `${dir}/${entry[4]} is missing`);

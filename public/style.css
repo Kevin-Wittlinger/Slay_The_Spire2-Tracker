@@ -596,8 +596,7 @@ td.best .pct::after {
   background: var(--bg);
   font-size: 13px;
 }
-.event-choice-name {
-  display: inline-block;
+.event-choice-main {
   padding-left: 32px;
 }
 .events-table .dim {
@@ -607,6 +606,36 @@ td.best .pct::after {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+}
+/* What the choice does (from the wiki), under its name: gains green, costs red, relic icons first. */
+.choice-desc {
+  max-width: 62ch;
+  margin-top: 3px;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+.choice-step + .choice-step {
+  margin-top: 2px;
+}
+.choice-step-title {
+  color: var(--text);
+}
+.choice-desc .tone-good {
+  color: var(--good);
+}
+.choice-desc .tone-bad {
+  color: var(--bad);
+}
+.choice-desc .icon-cell {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.choice-desc .icon-cell img {
+  width: 22px;
+  height: 22px;
 }
 .events-table .event-choice.has-enchants {
   cursor: pointer;

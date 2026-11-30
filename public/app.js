@@ -196,7 +196,7 @@ function loadRelicInfo() {
 // Pictures are img/events/small/<file> in tables and img/events/<file> in the popup.
 let eventInfo = null;
 function loadEventInfo() {
-  eventInfo ||= fetch("event-info.json?v=1")
+  eventInfo ||= fetch("event-info.json?v=2")
     .then((res) => (res.ok ? res.json() : {}))
     .catch(() => ({}));
   return eventInfo;
@@ -1246,6 +1246,54 @@ function eventChoiceCell(choice) {
 const eventChoiceText = (choice) =>
   !choice ? "No choice recorded" : String(choice).split(" > ").map(choiceName).join(" › ");
 
+// A relic's icon alone (no name), with the relic popup on hover.
+function relicIcon(id) {
+  const cell = relicCell(id);
+  if (!cell) return null;
+  cell.lastChild.remove(); // the name; the popup has it
+  cell.classList.add("relic-icon-only");
+  return cell;
+}
+
+// What a recorded choice does, from the event's options on the wiki (event-info.json, matched by
+// eventOption in event-options.js): a line per step, gains in green and costs in red, led by the icons
+// of relics it gives. A step that is a relic itself (Doll Room's doll) shows that relic. Steps repeated
+// (Hold On, Hold On...) are described once; with several steps each line names its option. null when
+// nothing is known about the choice.
+function choiceDescription(eventId, choice, info) {
+  const options = info?.[eventId]?.[5] || [];
+  const parts = [];
+  for (const step of String(choice || "").split(" > ")) {
+    const relic = step.match(/^([A-Z0-9_]+)\.title$/);
+    if (relic) {
+      parts.push({ relic: `RELIC.${relic[1]}` });
+      continue;
+    }
+    const option = eventOption(options, step);
+    if (option && !parts.some((p) => p.option === option)) parts.push({ option });
+  }
+  if (!parts.length) return null;
+  const several = parts.filter((p) => p.option).length > 1;
+  return el(
+    "div",
+    { class: "choice-desc" },
+    ...parts.map(({ relic, option }) => {
+      if (relic) return el("div", { class: "choice-step" }, relicCell(relic));
+      const [title, pieces, relics] = option;
+      return el(
+        "div",
+        { class: "choice-step" },
+        several ? el("span", { class: "choice-step-title", text: `${title}: ` }) : null,
+        ...relics.map(relicIcon),
+        // A space between pieces ("Gain 35 Gold." "Lose 5 HP."); extra spaces collapse when shown.
+        ...pieces
+          .flatMap(([text, tone], i) => [i && !/^[.,;:!?)]/.test(text) ? " " : null, el("span", { class: tone ? `tone-${tone}` : "", text })])
+          .filter(Boolean),
+      );
+    }),
+  );
+}
+
 // The best choice is only marked among choices made at least this often, so one lucky run doesn't win.
 const EVENT_BEST_MIN = 3;
 let eventsMemory = null; // search, open events and sort order, kept while filters change
@@ -1344,7 +1392,7 @@ function renderEvents(rows, host, enchantRows = [], info = {}) {
       const tr = el(
         "tr",
         { class: "event-choice" },
-        el("td", {}, name),
+        el("td", {}, el("div", { class: "event-choice-main" }, name, choiceDescription(event.id, c.choice, info))),
         el("td", { class: "num" }, `${nf.format(c.times)} `, el("span", { class: "hint", text: `(${c.share}%)` })),
         buildCell(null, "wins", c.wins),
         bestPctCell(c),
