@@ -643,7 +643,16 @@ async function main() {
   }
   const tabList = JSON.parse((await dispatch(createHandler(db), "/api/tabs")).body);
   assert.strictEqual(tabList.find((tab) => tab.id === "trends").kind, "trends");
-  assert.strictEqual(tabList.find((tab) => tab.id === "characters").kind, "table");
+  // Characters and ascensions share one tab, Characters/Asc: ascensions is listed under it, not on its own.
+  assert.deepStrictEqual(tabList.find((tab) => tab.id === "characters"), {
+    id: "characters",
+    title: "Characters/Asc",
+    kind: "table",
+    below: [{ id: "ascensions", title: "Ascensions" }],
+    heading: "Characters",
+  });
+  assert(!tabList.some((tab) => tab.id === "ascensions"));
+  assert.strictEqual((await dispatch(createHandler(db), "/api/table/ascensions")).status, 200, "its table still loads");
 
   // The Characters tab always lists characters in the fixed display order.
   const orderDb = await openDb(":memory:");

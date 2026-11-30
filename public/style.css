@@ -470,6 +470,16 @@ td.num {
   font-variant-numeric: tabular-nums;
 }
 
+/* A tab showing more than one table (Characters/Asc), each under its own heading. */
+.stacked-table + .stacked-table {
+  margin-top: 28px;
+}
+.stacked-title {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 15px;
+}
+
 /* ---------- compare (Card WR, Card pick rate, Relic WR) ---------- */
 .compare-cell {
   width: 1%;

@@ -81,8 +81,11 @@ const TABS = {
       WHERE ${BASE}`,
   },
 
+  // One tab, two tables: characters, then ascensions below it (heading: the title over each table).
   characters: {
-    title: "Characters",
+    title: "Characters/Asc",
+    heading: "Characters",
+    below: ["ascensions"],
     sql: `
       SELECT r.character,
              COUNT(*) AS runs,
@@ -97,8 +100,10 @@ const TABS = {
       ORDER BY ${CHARACTER_ORDER}, runs DESC`,
   },
 
+  // Shown under Characters on the Characters/Asc tab, not as a tab of its own.
   ascensions: {
     title: "Ascensions",
+    hidden: true,
     sql: `
       SELECT r.ascension,
              COUNT(*) AS runs,

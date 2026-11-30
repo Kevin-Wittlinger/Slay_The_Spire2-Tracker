@@ -623,7 +623,7 @@ const tabAllowed = (tab) => !MULTIPLAYER_TABS.has(tab.id) || (multiplayerAllowed
 function fixTab() {
   if (state.tab && state.tabs.some((tab) => tab.id === state.tab && !tabAllowed(tab))) {
     state.tab = state.tabs.find(tabAllowed)?.id;
-    tableMemory = null;
+    tableMemory.clear();
   }
 }
 
@@ -669,6 +669,7 @@ function readHash() {
   const initial = { filters: {} };
   if (params.get("tab")) initial.tab = params.get("tab");
   if (initial.tab === "events") initial.tab = "choices"; // the Events tab's old id, in saved links
+  if (initial.tab === "ascensions") initial.tab = "characters"; // now shown under Characters (Characters/Asc)
   if (params.get("trend") === "split") trendsState.mode = "split";
   if (params.get("run")) initial.run = params.get("run");
   const view = params.get("view") || "global";
@@ -797,8 +798,9 @@ function swapView(host, ...nodes) {
 
 // What the user typed or picked in the table toolbar (search, dropdown filters, sort order).
 // Kept while they stay on the same tab, so changing the character or another filter reloads the
-// rows without wiping their search. Stored by column name; switching tabs clears it.
-let tableMemory = null;
+// rows without wiping their search. Stored by column name, per table (a tab can show more than one,
+// like Characters/Asc); switching tabs clears it.
+const tableMemory = new Map();
 
 // ---------- compare ----------
 // Tick cards (or relics) in their table to see them side by side. Card WR and Card pick rate share one
@@ -980,10 +982,10 @@ function buildCell(row, col, value) {
   return td;
 }
 
-function renderTable(rows, host) {
+function renderTable(rows, host, tab = state.tab) {
   if (!rows.length) {
     // Keep the source dropdown reachable so an empty result can be undone.
-    const tools = state.tab === "relic_win_rate" && $("fSource").value
+    const tools = tab === "relic_win_rate" && $("fSource").value
       ? [el("div", { class: "table-tools" }, relicSourceSelect())]
       : [];
     swapView(host, ...tools, el("div", { class: "empty", text: emptyMessage() }));
@@ -994,7 +996,7 @@ function renderTable(rows, host) {
   const cols = Object.keys(rows[0]).filter((col) => col !== "run_id");
   const hasRunPage = "run_id" in rows[0];
   // Card and relic tables can pick rows to compare side by side (see renderCompare).
-  const compareKind = COMPARE_TABS[state.tab] && cols.includes(COMPARE_TABS[state.tab]) ? COMPARE_TABS[state.tab] : null;
+  const compareKind = COMPARE_TABS[tab] && cols.includes(COMPARE_TABS[tab]) ? COMPARE_TABS[tab] : null;
   const comparing = Boolean(compareKind && compare.open);
   // Everything a redraw needs is worked out once per row: the values, what each sorts by, the
   // lowercase text the search box matches, and (on first display) the <tr> itself. Searching and
@@ -1059,7 +1061,7 @@ function renderTable(rows, host) {
         title: `Pick ${compareKind}s in the table and see their stats side by side`,
         onclick: () => {
           compare.open = !compare.open;
-          renderTable(rows, host);
+          renderTable(rows, host, tab);
         },
       })
     : null;
@@ -1087,24 +1089,27 @@ function renderTable(rows, host) {
     updateCompare();
   }
 
-  if (!tableMemory || tableMemory.tab !== state.tab)
-    tableMemory = { tab: state.tab, search: "", selected: new Map(), sortCol: null, ascending: false };
+  let memory = tableMemory.get(tab);
+  if (!memory) {
+    memory = { search: "", selected: new Map(), sortCol: null, ascending: false };
+    tableMemory.set(tab, memory);
+  }
   const selected = new Map(); // column index -> chosen value
-  for (const [name, value] of tableMemory.selected) {
+  for (const [name, value] of memory.selected) {
     const i = cols.indexOf(name);
     if (i >= 0) selected.set(i, value);
   }
-  let sortCol = cols.indexOf(tableMemory.sortCol); // -1 = default order
-  let ascending = sortCol >= 0 && tableMemory.ascending;
-  let search = tableMemory.search;
+  let sortCol = cols.indexOf(memory.sortCol); // -1 = default order
+  let ascending = sortCol >= 0 && memory.ascending;
+  let search = memory.search;
   const remember = () => {
-    tableMemory.search = search;
-    tableMemory.selected = new Map([...selected].map(([i, value]) => [cols[i], value]));
-    tableMemory.sortCol = sortCol >= 0 ? cols[sortCol] : null;
-    tableMemory.ascending = ascending;
+    memory.search = search;
+    memory.selected = new Map([...selected].map(([i, value]) => [cols[i], value]));
+    memory.sortCol = sortCol >= 0 ? cols[sortCol] : null;
+    memory.ascending = ascending;
   };
   // Default order: alphabetical on some tabs, otherwise the order the server sent.
-  const defaultCol = cols.indexOf(ALPHABETICAL_TABS[state.tab]);
+  const defaultCol = cols.indexOf(ALPHABETICAL_TABS[tab]);
 
   const tbody = el("tbody");
   const count = el("span", { class: "row-count" });
@@ -1147,7 +1152,7 @@ function renderTable(rows, host) {
     draw();
   });
   toolbar.append(searchInput);
-  if (state.tab === "relic_win_rate") toolbar.append(relicSourceSelect());
+  if (tab === "relic_win_rate") toolbar.append(relicSourceSelect());
   if (compareButton) toolbar.append(compareButton);
 
   const headRow = el("tr");
@@ -1180,7 +1185,7 @@ function renderTable(rows, host) {
 
     if (!FILTERABLE.has(col)) return;
     const fixed =
-      state.tab === "killed_by" && col === "type"
+      tab === "killed_by" && col === "type"
         ? ["Regular combat", "Elite", "Boss", "Other"]
         : null;
     let values = fixed;
@@ -1644,7 +1649,9 @@ async function renderView(loadId) {
     // With one character picked, the play-rate chart still needs everyone's runs (same other filters).
     // Trends also shows the top cards and relics, from the Card WR and Relic WR statistics.
     const events = tab?.kind === "events";
-    const [rows, allRows, cardRows, relicRows, enchantRows, eventData] = await Promise.all([
+    // Tables shown under this one on the same tab (Characters/Asc: ascensions under characters).
+    const below = tab?.below || [];
+    const [rows, allRows, cardRows, relicRows, enchantRows, eventData, belowRows] = await Promise.all([
       api(`/api/table/${state.tab}?${statsQuery()}`),
       trends && character
         ? api(`/api/table/${state.tab}?${statsQuery({ allCharacters: true })}`)
@@ -1655,6 +1662,7 @@ async function renderView(loadId) {
       events ? api(`/api/table/choice_cards?${statsQuery()}`).catch(() => []) : null,
       // ...and each event's picture and wiki text.
       events ? loadEventInfo() : null,
+      Promise.all(below.map((other) => api(`/api/table/${other.id}?${statsQuery()}`))),
     ]);
     let shown = tab?.kind === "trends" ? rows : await withCardInfo(rows);
     // Solo runs have no teammates, so an all-solo table leaves that column out.
@@ -1671,7 +1679,20 @@ async function renderView(loadId) {
         minRuns: Number($("fMin").value) || 1,
       });
     else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
-    else renderTable(shown, host);
+    else if (below.length) {
+      // Each table in its own section, with its heading, swapped in together.
+      const sections = [
+        { id: state.tab, title: tab.heading || tab.title, rows: shown },
+        ...below.map((other, i) => ({ ...other, rows: belowRows[i] })),
+      ].map(({ id, title, rows: tableRows }) => {
+        const section = el("section", { class: "stacked-table", "aria-label": title });
+        const body = el("div");
+        renderTable(tableRows, body, id);
+        section.append(el("h3", { class: "stacked-title", text: title }), body);
+        return section;
+      });
+      swapView(host, ...sections);
+    } else renderTable(shown, host);
   } catch (error) {
     if (loadId !== state.loadId) return;
     swapView(host, el("div", { class: "err", text: error.message }));
@@ -1798,7 +1819,7 @@ function relicSourceSelect() {
 function setTab(id) {
   if (!state.tabs.some((tab) => tab.id === id)) return;
   state.tab = id;
-  tableMemory = null;
+  tableMemory.clear();
   renderTabs();
   refreshStats();
   $("tabs").scrollIntoView({ block: "nearest" });
