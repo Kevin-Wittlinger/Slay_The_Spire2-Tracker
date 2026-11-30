@@ -175,6 +175,27 @@ async function main() {
       assert.deepStrictEqual(acts, [1, 2, null], "a floor with no fight or room stays unknown");
       offers.close();
     }
+    // Enchanted cards (migration 7) come from the run page's room details, once per run.
+    {
+      const ench = createClient({ url: ":memory:" });
+      await ench.executeMultiple(`
+        CREATE TABLE run_rooms (run_id TEXT, floor INTEGER, act INTEGER, detail TEXT);
+        CREATE TABLE run_enchants (run_id TEXT, floor INTEGER, act INTEGER, card_id TEXT, enchantment TEXT);
+        INSERT INTO run_rooms VALUES
+          ('a', 5, 1, '{"enchanted":[["CARD.BASH","ENCHANTMENT.SHARP"],["CARD.STRIKE","ENCHANTMENT.SHARP"]]}'),
+          ('a', 6, 1, '{"turns":3}'),
+          ('b', 9, 2, 'not json'),
+          ('c', 2, 1, '{"enchanted":[["CARD.ZAP",null]]}');`);
+      const up = MIGRATIONS.find((m) => m.version === 7).up;
+      await up(ench);
+      await up(ench); // runs already filled in are left alone
+      const rows = (await ench.execute("SELECT run_id, floor, act, card_id, enchantment FROM run_enchants ORDER BY card_id")).rows;
+      assert.deepStrictEqual(rows.map((r) => [r.run_id, r.floor, r.act, r.card_id, r.enchantment]), [
+        ["a", 5, 1, "CARD.BASH", "ENCHANTMENT.SHARP"],
+        ["a", 5, 1, "CARD.STRIKE", "ENCHANTMENT.SHARP"],
+      ]);
+      ench.close();
+    }
     const columns = async (table) => (await old.execute(`PRAGMA table_info(${table})`)).rows.map((r) => r.name);
     assert.ok((await columns("runs")).includes("player_count"));
     assert.ok((await columns("profiles")).includes("steam_id"));
@@ -645,7 +666,8 @@ async function main() {
 
   const tabs = await dispatch(handler, "/api/tabs");
   const visibleTabs = JSON.parse(tabs.body).map((tab) => tab.id);
-  assert(!visibleTabs.includes("events"));
+  // One Events tab (events that open to their choices); the old separate choices tab is gone.
+  assert.deepStrictEqual(JSON.parse(tabs.body).find((tab) => tab.id === "events")?.kind, "events");
   assert(!visibleTabs.includes("event_choices"));
   assert.strictEqual(
     (await dispatch(handler, "/api/import", "POST", [makeRun({ seed: "D" })]))
@@ -695,6 +717,14 @@ async function main() {
   );
   assert.strictEqual(imported.status, 200);
   assert.strictEqual(JSON.parse(imported.body).imported, 1);
+  // Events: a row per event + choice, carrying the event's totals (the run met Neow, chose Golden Pearl).
+  const eventRows = JSON.parse((await dispatch(handler, "/api/stats/events")).body);
+  const neow = eventRows.find((row) => row.event === "EVENT.NEOW" && row.choice === "GOLDEN_PEARL.title");
+  assert(neow, "Neow's choice is listed");
+  assert.strictEqual(neow.seen, eventRows.filter((row) => row.event === "EVENT.NEOW").reduce((n, row) => Math.max(n, row.seen), 0));
+  assert.strictEqual(neow.times, neow.seen);
+  assert.strictEqual(neow.win_pct, neow.run_win_pct);
+  assert.deepStrictEqual(JSON.parse((await dispatch(handler, "/api/stats/events?min=999")).body), []);
   const repeated = await dispatch(
     handler,
     "/api/import",
@@ -1406,6 +1436,42 @@ async function main() {
     assert.strictEqual((await importer.importRun(run, 1)).status, "duplicate");
     assert.strictEqual(Number((await runDb.execute("SELECT COUNT(*) n FROM run_cards")).rows[0].n), 2);
     await runDb.close();
+  }
+
+  // Enchanted cards: stored per room, tied to the event choice on that floor (Events tab breakdown).
+  {
+    const enchDb = await openDb(":memory:");
+    const importer = createImporter(enchDb);
+    await enchDb.execute("INSERT INTO profiles (username, password_salt, password_hash, created_at) VALUES ('ena', 'x', 'x', 0)");
+    const enchanted = (seed, win, card) => {
+      const run = makeRun({ seed, win });
+      const event = run.map_point_history[0][1];
+      event.rooms[0].model_id = "EVENT.SELF_HELP_BOOK";
+      event.player_stats[0] = {
+        ...event.player_stats[0],
+        event_choices: [{ title: { key: "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK.title" } }],
+        cards_enchanted: [{ card: { id: card }, enchantment: "ENCHANTMENT.SHARP" }, { card: {}, enchantment: "ENCHANTMENT.X" }],
+      };
+      return run;
+    };
+    const first = enchanted("EN1", true, "CARD.BASH");
+    assert.strictEqual((await importer.importRun(first, 1)).status, "imported");
+    assert.strictEqual((await importer.importRun(enchanted("EN2", false, "CARD.BASH"), 1)).status, "imported");
+    assert.strictEqual((await importer.importRun(enchanted("EN3", true, "CARD.ZAP"), 1)).status, "imported");
+    // Importing a run again rebuilds its rows instead of adding more.
+    assert.strictEqual((await importer.importRun(first, 1)).status, "duplicate");
+    assert.strictEqual(Number((await enchDb.execute("SELECT COUNT(*) n FROM run_enchants")).rows[0].n), 3);
+    const rows = await runQuery(enchDb, "event_enchants", {});
+    assert.deepStrictEqual(
+      rows.map((r) => [r.event, r.choice, r.enchantment, r.card, r.times, r.wins, r.win_pct]),
+      [
+        ["EVENT.SELF_HELP_BOOK", "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK.title", "ENCHANTMENT.SHARP", "CARD.BASH", 2, 1, 50],
+        ["EVENT.SELF_HELP_BOOK", "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK.title", "ENCHANTMENT.SHARP", "CARD.ZAP", 1, 1, 100],
+      ],
+    );
+    // The usual filters apply (no Silent runs here).
+    assert.deepStrictEqual(await runQuery(enchDb, "event_enchants", { character: "CHARACTER.SILENT" }), []);
+    await enchDb.close();
   }
 
   await db.close();

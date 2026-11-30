@@ -1158,6 +1158,283 @@ function renderTable(rows, host) {
   );
 }
 
+// ---------- events ----------
+// Each event with the run win rate of runs that met it, opening to show every choice made there and
+// the run win rate after it. The server sends one row per event + choice (db/queries.js "events").
+
+// "NEOW" choices and other Ancients' are relic keys ("GOLDEN_PEARL.title", "SEA_GLASS.DEFECT.title"),
+// shown with the relic's icon; event options ("X.pages.Y.options.Z.title") go through choiceName (run.js),
+// and a chain of clicks ("A > B") reads "A › B".
+function eventChoiceCell(choice) {
+  if (!choice) return el("span", { class: "dim", text: "No choice recorded" });
+  const relic = String(choice).match(/^([A-Z0-9_]+)(?:\.([A-Z0-9_]+))?\.title$/);
+  if (relic) {
+    const cell = relicCell(`RELIC.${relic[1]}`);
+    if (relic[2]) cell.lastChild.textContent += ` (${titleCase(relic[2])})`;
+    return cell;
+  }
+  return el("span", { text: String(choice).split(" > ").map(choiceName).join(" › ") });
+}
+const eventChoiceText = (choice) =>
+  !choice ? "No choice recorded" : String(choice).split(" > ").map(choiceName).join(" › ");
+
+// The best choice is only marked among choices made at least this often, so one lucky run doesn't win.
+const EVENT_BEST_MIN = 3;
+let eventsMemory = null; // search, open events and sort order, kept while filters change
+
+// Marks the best win rate among rows made at least EVENT_BEST_MIN times (when two or more qualify).
+function markBest(list, counts = (row) => true) {
+  const solid = list.filter((row) => counts(row) && row.times >= EVENT_BEST_MIN);
+  const best = solid.length > 1 ? Math.max(...solid.map((row) => row.win_pct)) : null;
+  for (const row of list) row.best = best !== null && solid.includes(row) && row.win_pct === best;
+}
+
+function bestPctCell(row) {
+  const td = buildCell(null, "win_pct", row.win_pct);
+  if (row.best) {
+    td.classList.add("best");
+    td.title = `Best win rate among those made at least ${EVENT_BEST_MIN} times`;
+  }
+  return td;
+}
+
+// enchantRows: which card each enchantment went on, per event + choice (db/queries.js event_enchants).
+function renderEvents(rows, host, enchantRows = []) {
+  if (!rows.length) {
+    swapView(host, el("div", { class: "empty", text: emptyMessage() }));
+    return;
+  }
+  eventsMemory ||= { search: "", open: new Set(), enchantsOpen: new Set(), sort: "seen", ascending: false };
+  const memory = eventsMemory;
+  const choiceKey = (event, choice) => `${event}\n${choice ?? ""}`;
+  const enchantsOf = new Map();
+  for (const row of enchantRows) {
+    const key = choiceKey(row.event, row.choice);
+    if (!enchantsOf.has(key)) enchantsOf.set(key, []);
+    enchantsOf.get(key).push(row);
+  }
+  for (const list of enchantsOf.values()) markBest(list);
+
+  const events = [];
+  const byId = new Map();
+  for (const row of rows) {
+    let event = byId.get(row.event);
+    if (!event) {
+      event = { id: row.event, name: pretty(row.event), seen: row.seen, run_wins: row.run_wins, run_win_pct: row.run_win_pct, choices: [] };
+      byId.set(row.event, event);
+      events.push(event);
+    }
+    event.choices.push(row);
+  }
+  for (const event of events) {
+    const visits = event.choices.reduce((sum, c) => sum + c.times, 0);
+    markBest(event.choices, (c) => c.choice);
+    event.choices.forEach((c) => {
+      c.share = Math.round((1000 * c.times) / visits) / 10;
+      c.key = choiceKey(event.id, c.choice);
+      c.enchants = enchantsOf.get(c.key) || [];
+    });
+    // Searchable: the event, its choices, and the enchanted cards and enchantments.
+    event.text = [
+      event.name,
+      ...event.choices.map((c) => eventChoiceText(c.choice)),
+      ...event.choices.flatMap((c) => c.enchants.map((x) => `${pretty(x.card)} ${pretty(x.enchantment)}`)),
+    ].join("\n").toLowerCase();
+  }
+
+  const COLUMNS = [
+    ["name", "Event / choice", "Each event, and what was chosen there"],
+    ["seen", "Runs / times", "Runs that met the event; for a choice, how often it was picked (and its share of visits)"],
+    ["run_wins", "Wins", "Runs won"],
+    ["run_win_pct", "Win %", "Run win rate: of runs that met the event, or of visits where that choice was made"],
+  ];
+  const tbody = el("tbody");
+  const count = el("span", { class: "row-count" });
+  const headerCells = [];
+
+  const eventRows = new Map(); // id -> [event tr, ...choice trs]
+  function rowsFor(event) {
+    if (eventRows.has(event.id)) return eventRows.get(event.id);
+    const toggle = el("button", {
+      type: "button",
+      class: "event-toggle",
+      "aria-label": `Show choices for ${event.name}`,
+      "aria-expanded": "false",
+    });
+    const head = el(
+      "tr",
+      { class: "event-row" },
+      el("td", {}, el("span", { class: "event-name" }, toggle, el("span", { text: event.name }), el("span", { class: "hint", text: `${event.choices.length} choice${event.choices.length === 1 ? "" : "s"}` }))),
+      buildCell(null, "seen", event.seen),
+      buildCell(null, "run_wins", event.run_wins),
+      buildCell(null, "run_win_pct", event.run_win_pct),
+    );
+    // Each choice row, followed by the cards its enchantments went on (opened from the choice row).
+    const groups = event.choices.map((c) => {
+      const name = el("span", { class: "event-choice-name" }, eventChoiceCell(c.choice));
+      const tr = el(
+        "tr",
+        { class: "event-choice" },
+        el("td", {}, name),
+        el("td", { class: "num" }, `${nf.format(c.times)} `, el("span", { class: "hint", text: `(${c.share}%)` })),
+        buildCell(null, "wins", c.wins),
+        bestPctCell(c),
+      );
+      const enchantTrs = c.enchants.map((x) =>
+        el(
+          "tr",
+          { class: "event-enchant" },
+          el(
+            "td",
+            {},
+            el("span", { class: "event-enchant-name" }, cardCell(x.card) || el("span", { text: pretty(x.card) }), el("span", { class: "enchant-tag", text: pretty(x.enchantment) })),
+          ),
+          buildCell(null, "times", x.times),
+          buildCell(null, "wins", x.wins),
+          bestPctCell(x),
+        ),
+      );
+      const group = { choice: c, tr, enchantTrs, button: null };
+      if (enchantTrs.length) {
+        const cards = new Set(c.enchants.map((x) => x.card)).size;
+        group.button = el("button", {
+          type: "button",
+          class: "enchant-toggle",
+          "aria-expanded": "false",
+          text: `Enchanted cards (${cards})`,
+          title: "Which cards this choice enchanted, and the run win rate when it did",
+          onclick: (event) => {
+            event.stopPropagation();
+            if (memory.enchantsOpen.has(c.key)) memory.enchantsOpen.delete(c.key);
+            else memory.enchantsOpen.add(c.key);
+            showGroup(group, true);
+          },
+        });
+        name.append(group.button);
+        tr.classList.add("has-enchants");
+        tr.addEventListener("click", (event) => {
+          if (!event.target.closest("a, button")) group.button.click();
+        });
+      }
+      return group;
+    });
+    const choiceRows = groups.flatMap((g) => [g.tr, ...g.enchantTrs]);
+    function showGroup(group, eventOpen) {
+      // A search that matched one of the enchanted cards opens the list too.
+      const q = needle();
+      const hit = q && group.choice.enchants.some((x) => `${pretty(x.card)} ${pretty(x.enchantment)}`.toLowerCase().includes(q));
+      const open = eventOpen && (memory.enchantsOpen.has(group.choice.key) || Boolean(hit));
+      group.tr.hidden = !eventOpen;
+      group.button?.setAttribute("aria-expanded", String(open));
+      group.tr.classList.toggle("open", open);
+      for (const tr of group.enchantTrs) tr.hidden = !open;
+    }
+    const setOpen = (open) => {
+      toggle.setAttribute("aria-expanded", String(open));
+      head.classList.toggle("open", open);
+      for (const group of groups) showGroup(group, open);
+    };
+    head.addEventListener("click", (event) => {
+      if (event.target.closest("a")) return;
+      const open = !memory.open.has(head.dataset.id);
+      if (open) memory.open.add(head.dataset.id);
+      else memory.open.delete(head.dataset.id);
+      setOpen(open);
+      updateExpandAll();
+    });
+    head.dataset.id = event.id;
+    head.setOpen = setOpen;
+    const list = [head, ...choiceRows];
+    eventRows.set(event.id, list);
+    return list;
+  }
+
+  let visible = [];
+  const needle = () => memory.search.trim().toLowerCase();
+  function draw() {
+    const q = needle();
+    visible = events.filter((event) => !q || event.text.includes(q));
+    const key = memory.sort;
+    const direction = memory.ascending ? 1 : -1;
+    if (key === "name") visible.sort((a, b) => collator.compare(a.name, b.name) * direction);
+    else visible.sort((a, b) => (a[key] - b[key]) * direction || b.seen - a.seen);
+    headerCells.forEach((th, i) => {
+      th.setAttribute("aria-sort", COLUMNS[i][0] === key ? (memory.ascending ? "ascending" : "descending") : "none");
+    });
+    tbody.replaceChildren(
+      ...visible.flatMap((event) => {
+        const list = rowsFor(event);
+        // A search that matched a choice opens its event, so the match is in view.
+        const choiceHit = q && !event.name.toLowerCase().includes(q);
+        list[0].setOpen(memory.open.has(event.id) || Boolean(choiceHit));
+        return list;
+      }),
+    );
+    count.textContent =
+      visible.length === events.length
+        ? `${nf.format(events.length)} events`
+        : `${nf.format(visible.length)} of ${nf.format(events.length)} events`;
+    updateExpandAll();
+  }
+
+  const expandAll = el("button", { type: "button" });
+  function updateExpandAll() {
+    const allOpen = visible.length > 0 && visible.every((event) => memory.open.has(event.id));
+    expandAll.textContent = allOpen ? "Collapse all" : "Expand all";
+    expandAll.onclick = () => {
+      for (const event of visible) {
+        if (allOpen) memory.open.delete(event.id);
+        else memory.open.add(event.id);
+      }
+      draw();
+    };
+  }
+
+  const searchInput = el("input", {
+    type: "search",
+    placeholder: "Search events or choices...",
+    "aria-label": "Search events or choices",
+    value: memory.search,
+  });
+  searchInput.addEventListener("input", () => {
+    memory.search = searchInput.value;
+    draw();
+  });
+
+  const headRow = el("tr");
+  COLUMNS.forEach(([key, label, title]) => {
+    const th = el("th", { scope: "col", tabindex: "0", text: label, title });
+    const sort = () => {
+      if (memory.sort === key) memory.ascending = !memory.ascending;
+      else {
+        memory.sort = key;
+        memory.ascending = key === "name";
+      }
+      draw();
+    };
+    th.addEventListener("click", sort);
+    th.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        sort();
+      }
+    });
+    headerCells.push(th);
+    headRow.append(th);
+  });
+
+  draw();
+  swapView(
+    host,
+    el("div", { class: "table-tools" }, searchInput, expandAll, count),
+    el("div", { class: "table-wrap" }, el("table", { class: "events-table" }, el("thead", {}, headRow), tbody)),
+    el("p", {
+      class: "hint",
+      text: `Click an event to see its choices, and a choice's "Enchanted cards" to see which cards it enchanted. Win % is the run win rate: of runs that met the event, of the visits where a choice was made, or of the times that card got that enchantment. ★ marks the best one made at least ${EVENT_BEST_MIN} times. Min sample applies to the event.`,
+    }),
+  );
+}
+
 // ---------- data loading ----------
 async function renderOverview(loadId) {
   const [o] = await api(`/api/stats/overview?${statsQuery()}`);
@@ -1249,13 +1526,16 @@ async function renderView(loadId) {
     const trends = tab?.kind === "trends";
     // With one character picked, the play-rate chart still needs everyone's runs (same other filters).
     // Trends also shows the top cards and relics, from the Card WR and Relic WR statistics.
-    const [rows, allRows, cardRows, relicRows] = await Promise.all([
+    const events = tab?.kind === "events";
+    const [rows, allRows, cardRows, relicRows, enchantRows] = await Promise.all([
       api(`/api/stats/${state.tab}?${statsQuery()}`),
       trends && character
         ? api(`/api/stats/${state.tab}?${statsQuery({ allCharacters: true })}`)
         : null,
       trends ? api(`/api/stats/card_win_rate?${statsQuery()}`).catch(() => []) : null,
       trends ? api(`/api/stats/relic_win_rate?${statsQuery()}`).catch(() => []) : null,
+      // Events also lists which cards their enchantments went on.
+      events ? api(`/api/stats/event_enchants?${statsQuery()}`).catch(() => []) : null,
     ]);
     let shown = tab?.kind === "trends" ? rows : await withCardInfo(rows);
     // Solo runs have no teammates, so an all-solo table leaves that column out.
@@ -1271,6 +1551,7 @@ async function renderView(loadId) {
         relicRows,
         minRuns: Number($("fMin").value) || 1,
       });
+    else if (events) renderEvents(rows, host, enchantRows || []);
     else renderTable(shown, host);
   } catch (error) {
     if (loadId !== state.loadId) return;

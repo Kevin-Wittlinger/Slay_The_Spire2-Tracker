@@ -225,41 +225,60 @@ const TABS = {
       ORDER BY fights DESC, avg_damage_taken DESC`,
   },
 
+  // One row per event and choice, each carrying its event's totals too; the page groups them into an
+  // event list that opens to show the choices (renderEvents in app.js).
+  // Event: run win rate of runs that met it at least once. Choice: run win rate per visit where that
+  // choice (or chain of choices, "A > B") was made. Min sample applies to the event; every choice of a
+  // shown event is listed, so the breakdown adds up.
   events: {
     title: "Events",
-    hidden: true,
-    // Run win rate for runs that hit the event at least once.
+    kind: "events",
     sql: `
-      SELECT event,
-             COUNT(*) AS seen,
-             SUM(win) AS run_wins,
-             ROUND(100.0 * SUM(win) / COUNT(*), 1) AS run_win_pct
-      FROM (
-        SELECT DISTINCT e.run_id, e.event_id AS event, r.win
+      WITH visits AS (
+        SELECT e.run_id, e.event_id AS event, e.choice, r.win
         FROM events e
         JOIN runs r ON r.run_id = e.run_id
-        WHERE ${BASE} AND ${inArea("e")}
+        WHERE e.event_id IS NOT NULL AND ${BASE} AND ${inArea("e")}
+      ),
+      totals AS (
+        SELECT event, COUNT(*) AS seen, SUM(win) AS run_wins
+        FROM (SELECT DISTINCT run_id, event, win FROM visits)
+        GROUP BY event
+        HAVING seen >= @min
       )
-      GROUP BY event
-      HAVING seen >= @min
-      ORDER BY seen DESC`,
+      SELECT t.event,
+             t.seen,
+             t.run_wins,
+             ROUND(100.0 * t.run_wins / t.seen, 1) AS run_win_pct,
+             v.choice,
+             COUNT(*) AS times,
+             SUM(v.win) AS wins,
+             ROUND(100.0 * SUM(v.win) / COUNT(*), 1) AS win_pct
+      FROM visits v
+      JOIN totals t ON t.event = v.event
+      GROUP BY t.event, v.choice
+      ORDER BY t.seen DESC, t.event, times DESC`,
   },
 
-  event_choices: {
-    title: "Event choices",
+  // For events that enchant a card: which card got which enchantment, after each choice, and the run
+  // win rate when it did. Loaded by the Events tab (not a tab of its own).
+  event_enchants: {
+    title: "Event enchantments",
     hidden: true,
     sql: `
       SELECT e.event_id AS event,
              e.choice,
+             x.enchantment,
+             x.card_id AS card,
              COUNT(*) AS times,
-             SUM(r.win) AS run_wins,
-             ROUND(100.0 * SUM(r.win) / COUNT(*), 1) AS run_win_pct
-      FROM events e
-      JOIN runs r ON r.run_id = e.run_id
-      WHERE ${BASE} AND ${inArea("e")}
-      GROUP BY e.event_id, e.choice
-      HAVING times >= @min
-      ORDER BY times DESC`,
+             SUM(r.win) AS wins,
+             ROUND(100.0 * SUM(r.win) / COUNT(*), 1) AS win_pct
+      FROM run_enchants x
+      JOIN events e ON e.run_id = x.run_id AND e.floor = x.floor
+      JOIN runs r ON r.run_id = x.run_id
+      WHERE ${BASE} AND ${inArea("x")}
+      GROUP BY e.event_id, e.choice, x.enchantment, x.card_id
+      ORDER BY times DESC, wins DESC`,
   },
 
   killed_by: {

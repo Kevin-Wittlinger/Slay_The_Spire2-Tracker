@@ -163,6 +163,18 @@ CREATE TABLE IF NOT EXISTS events (
   choice   TEXT
 );
 
+-- Every card enchanted during a run (by an event, an Ancient's relic, a shop...), one row per card.
+-- What did it comes from the room on the same floor (events, run_rooms). Filled in for older runs from
+-- run_rooms.detail by migration 7.
+CREATE TABLE IF NOT EXISTS run_enchants (
+  run_id      TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+  floor       INTEGER NOT NULL,
+  act         INTEGER NOT NULL,
+  card_id     TEXT NOT NULL,
+  enchantment TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enchants_run ON run_enchants(run_id, floor);
+
 CREATE INDEX IF NOT EXISTS idx_run_acts_area ON run_acts(area);
 -- Speed up the statistics queries, which join these tables to runs by run_id.
 CREATE INDEX IF NOT EXISTS idx_choices_run    ON card_choices(run_id);
