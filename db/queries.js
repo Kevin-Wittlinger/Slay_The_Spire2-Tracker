@@ -176,8 +176,11 @@ const TABS = {
       ORDER BY win_pct DESC, runs DESC`,
   },
 
+  // One tab, two tables: areas, then combat types (Normal / Elite / Boss) below it.
   areas: {
-    title: "Areas",
+    title: "Areas and combat types",
+    heading: "Areas",
+    below: ["fight_types"],
     // How often each area is beaten. A run enters an area when it has rooms there. It clears it by
     // entering the next act, or by winning (the last act has no next one). So Overgrowth and
     // Underdocks (both act 1) each lead on to Hive, and the route a run took doesn't matter.
@@ -201,8 +204,10 @@ const TABS = {
       ORDER BY t.act, t.area`,
   },
 
+  // Shown under Areas on the "Areas and combat types" tab, not as a tab of its own.
   fight_types: {
     title: "Normal / Elite / Boss",
+    hidden: true,
     sql: `
       SELECT f.type,
              COUNT(*) AS fights,

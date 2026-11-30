@@ -652,6 +652,16 @@ async function main() {
     heading: "Characters",
   });
   assert(!tabList.some((tab) => tab.id === "ascensions"));
+  // Same for areas and combat types (Normal / Elite / Boss).
+  assert.deepStrictEqual(tabList.find((tab) => tab.id === "areas"), {
+    id: "areas",
+    title: "Areas and combat types",
+    kind: "table",
+    below: [{ id: "fight_types", title: "Normal / Elite / Boss" }],
+    heading: "Areas",
+  });
+  assert(!tabList.some((tab) => tab.id === "fight_types"));
+  assert.strictEqual((await dispatch(createHandler(db), "/api/table/fight_types")).status, 200);
   assert.strictEqual((await dispatch(createHandler(db), "/api/table/ascensions")).status, 200, "its table still loads");
 
   // The Characters tab always lists characters in the fixed display order.

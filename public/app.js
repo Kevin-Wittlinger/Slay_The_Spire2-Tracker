@@ -670,6 +670,7 @@ function readHash() {
   if (params.get("tab")) initial.tab = params.get("tab");
   if (initial.tab === "events") initial.tab = "choices"; // the Events tab's old id, in saved links
   if (initial.tab === "ascensions") initial.tab = "characters"; // now shown under Characters (Characters/Asc)
+  if (initial.tab === "fight_types") initial.tab = "areas"; // now shown under Areas (Areas and combat types)
   if (params.get("trend") === "split") trendsState.mode = "split";
   if (params.get("run")) initial.run = params.get("run");
   const view = params.get("view") || "global";
