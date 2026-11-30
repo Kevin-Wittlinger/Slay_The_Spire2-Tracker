@@ -404,28 +404,38 @@ function runDeck(data, cardInfo) {
   );
 }
 
+// The event's picture from the wiki (img/events/small/, see loadEventInfo in app.js), or null.
+function eventPic(id, info) {
+  const picture = info?.[id]?.[4];
+  if (!picture) return null;
+  const img = el("img", { class: "log-event", src: `img/events/small/${picture}`, alt: "", width: 32, loading: "lazy" });
+  img.addEventListener("error", () => img.remove(), { once: true });
+  return img;
+}
+
 function runLog(data) {
-  const rows = data.rooms.map((room) =>
-    el(
+  const rows = data.rooms.map((room) => {
+    // Events (not Ancients, which have their own map icon) get the wiki picture, and the wiki popup on hover.
+    const isEvent = room.room_type === "event" && roomKind(room) !== "ancient" && Boolean(data.eventInfo?.[room.model_id]);
+    const roomCell = el(
+      "span",
+      { class: "log-room" },
+      mapIcon(room),
+      FIGHT_ROOMS.has(room.room_type) ? monsterPic(room.model_id) : null,
+      isEvent ? eventPic(room.model_id, data.eventInfo) : null,
+      el("span", {}, roomTitle(room), room.map_type === "unknown" ? el("span", { class: "dim", text: " (?)" }) : null),
+    );
+    if (isEvent) roomCell.dataset.event = room.model_id;
+    return el(
       "tr",
       { id: `floor-${room.floor}`, class: room.floor === data.deathFloor ? "died" : "" },
       el("td", { class: "num", text: String(room.floor) }),
-      el(
-        "td",
-        {},
-        el(
-          "span",
-          { class: "log-room" },
-          mapIcon(room),
-          FIGHT_ROOMS.has(room.room_type) ? monsterPic(room.model_id) : null,
-          el("span", {}, roomTitle(room), room.map_type === "unknown" ? el("span", { class: "dim", text: " (?)" }) : null),
-        ),
-      ),
+      el("td", {}, roomCell),
       el("td", { class: "num", text: room.hp !== null && room.hp !== undefined ? `${room.hp}/${room.max_hp ?? "?"}` : "" }),
       el("td", { class: "num", text: room.gold ?? "" }),
       el("td", { class: "log-what" }, ...roomSummary(room)),
-    ),
-  );
+    );
+  });
   return el(
     "section",
     { class: "run-section" },
@@ -490,11 +500,13 @@ async function openRun(id) {
   $("runClose").focus();
   writeHash();
   try {
-    const [data, cardInfo, relicInfo] = await Promise.all([
+    const [data, cardInfo, relicInfo, eventData] = await Promise.all([
       api(`/api/run?id=${encodeURIComponent(id)}`),
       loadCardInfo(),
       loadRelicInfo(),
+      loadEventInfo(),
     ]);
+    data.eventInfo = eventData;
     await loadRunSteamNames(data);
     if (loadId !== runPage.loadId) return;
     body.replaceChildren(...renderRun(data, cardInfo, relicInfo).filter(Boolean));

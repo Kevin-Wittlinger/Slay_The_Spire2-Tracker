@@ -53,6 +53,12 @@ ${GAME_DATA.areas.map((a) => `  WHEN '${sqlId(a.id)}' THEN '${a.name.replace(/'/
   ELSE ${column}
 END`;
 
+// The Ancients' "events" (Neow, then one per act 2 and 3: EVENT.TEZCATARA...). Their choices are relics,
+// already covered by Relic WR, so the Events tab leaves them out.
+const ANCIENT_EVENT_LIST = ["NEOW", ...GAME_DATA.ancients.map((name) => name.toUpperCase())]
+  .map((name) => `'EVENT.${sqlId(name)}'`)
+  .join(", ");
+
 // "profile_id|username" of the site profile that owns a Steam id, or "|" when no one does.
 const SITE_PROFILE = (steamRef) => `COALESCE((
   SELECT p.profile_id || '|' || p.username FROM profiles p
@@ -241,7 +247,7 @@ const TABS = {
         SELECT e.run_id, e.event_id AS event, e.choice, r.win
         FROM events e
         JOIN runs r ON r.run_id = e.run_id
-        WHERE e.event_id IS NOT NULL AND ${BASE} AND ${inArea("e")}
+        WHERE e.event_id IS NOT NULL AND e.event_id NOT IN (${ANCIENT_EVENT_LIST}) AND ${BASE} AND ${inArea("e")}
       ),
       totals AS (
         SELECT event, COUNT(*) AS seen, SUM(win) AS run_wins
@@ -279,7 +285,7 @@ const TABS = {
       FROM run_enchants x
       JOIN events e ON e.run_id = x.run_id AND e.floor = x.floor
       JOIN runs r ON r.run_id = x.run_id
-      WHERE ${BASE} AND ${inArea("x")}
+      WHERE e.event_id NOT IN (${ANCIENT_EVENT_LIST}) AND ${BASE} AND ${inArea("x")}
       GROUP BY e.event_id, e.choice, x.enchantment, x.card_id
       ORDER BY times DESC, wins DESC`,
   },

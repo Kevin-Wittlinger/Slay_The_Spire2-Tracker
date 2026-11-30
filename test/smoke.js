@@ -729,14 +729,9 @@ async function main() {
   );
   assert.strictEqual(imported.status, 200);
   assert.strictEqual(JSON.parse(imported.body).imported, 1);
-  // Events: a row per event + choice, carrying the event's totals (the run met Neow, chose Golden Pearl).
-  const eventRows = JSON.parse((await dispatch(handler, "/api/table/choices")).body);
-  const neow = eventRows.find((row) => row.event === "EVENT.NEOW" && row.choice === "GOLDEN_PEARL.title");
-  assert(neow, "Neow's choice is listed");
-  assert.strictEqual(neow.seen, eventRows.filter((row) => row.event === "EVENT.NEOW").reduce((n, row) => Math.max(n, row.seen), 0));
-  assert.strictEqual(neow.times, neow.seen);
-  assert.strictEqual(neow.win_pct, neow.run_win_pct);
-  assert.deepStrictEqual(JSON.parse((await dispatch(handler, "/api/table/choices?min=999")).body), []);
+  // Events leaves out the Ancients (this run's only event is Neow, so nothing is listed). The event
+  // breakdown itself is tested with the enchanted-cards runs below.
+  assert.deepStrictEqual(JSON.parse((await dispatch(handler, "/api/table/choices")).body), []);
   const repeated = await dispatch(
     handler,
     "/api/import",
@@ -1470,9 +1465,21 @@ async function main() {
     assert.strictEqual((await importer.importRun(first, 1)).status, "imported");
     assert.strictEqual((await importer.importRun(enchanted("EN2", false, "CARD.BASH"), 1)).status, "imported");
     assert.strictEqual((await importer.importRun(enchanted("EN3", true, "CARD.ZAP"), 1)).status, "imported");
+    // An Ancient (Pael) that enchanted a card: stored, but left out of the Events tab.
+    const ancient = enchanted("EN4", true, "CARD.BASH");
+    ancient.map_point_history[0][1].rooms[0].model_id = "EVENT.PAEL";
+    ancient.map_point_history[0][1].player_stats[0].event_choices = [{ title: { key: "PAELS_CLAW.title" } }];
+    assert.strictEqual((await importer.importRun(ancient, 1)).status, "imported");
     // Importing a run again rebuilds its rows instead of adding more.
     assert.strictEqual((await importer.importRun(first, 1)).status, "duplicate");
-    assert.strictEqual(Number((await enchDb.execute("SELECT COUNT(*) n FROM run_enchants")).rows[0].n), 3);
+    assert.strictEqual(Number((await enchDb.execute("SELECT COUNT(*) n FROM run_enchants")).rows[0].n), 4);
+    // The event list: Self Help Book with its totals (3 runs, 2 won), and no Ancients (Pael, or the
+    // Neow the test runs don't have here).
+    const events = await runQuery(enchDb, "choices", {});
+    assert.deepStrictEqual(
+      events.map((r) => [r.event, r.seen, r.run_wins, r.choice, r.times, r.wins]),
+      [["EVENT.SELF_HELP_BOOK", 3, 2, "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK.title", 3, 2]],
+    );
     const rows = await runQuery(enchDb, "choice_cards", {});
     assert.deepStrictEqual(
       rows.map((r) => [r.event, r.choice, r.enchantment, r.card, r.times, r.wins, r.win_pct]),
@@ -1484,6 +1491,50 @@ async function main() {
     // The usual filters apply (no Silent runs here).
     assert.deepStrictEqual(await runQuery(enchDb, "choice_cards", { character: "CHARACTER.SILENT" }), []);
     await enchDb.close();
+  }
+
+  // Event pictures and text from the wiki (scripts/update-event-info.js), read offline from a sample of
+  // its data page.
+  {
+    const { parseEvents, eventId, plain, actNames } = require("../scripts/update-event-info");
+    const sample = `return {
+\t["Doll Room"] = {
+\t\tName = "Doll Room",
+\t\tAct = "2 - Hive",
+\t\tDescription = "Pick one to obtain {{R2|Bing Bong}} or [[Slay_the_Spire_2:Mr. Struggles|Mr. Struggles]].",
+\t\tFlavor = "You enter a \\"hidden\\" room...",
+\t\tImage = "StS2_Doll_Room.png",
+\t},
+
+\t["The Merchant???"] = {
+\t\tName = "The Merchant???",
+\t\tAct = {"2 - Hive", "3 - Glory"},
+\t\tDescription = "Cheap imitations.",
+\t\tFlavor = "",
+\t\tImage = "StS2_The_Merchant???.png",
+\t},
+}`;
+    const events = parseEvents(sample);
+    assert.deepStrictEqual(events.map((e) => [e.name, e.acts, e.image]), [
+      ["Doll Room", ["2 - Hive"], "StS2_Doll_Room.png"],
+      ["The Merchant???", ["2 - Hive", "3 - Glory"], "StS2_The_Merchant???.png"],
+    ]);
+    assert.strictEqual(plain(events[0].description), "Pick one to obtain Bing Bong or Mr. Struggles.");
+    assert.strictEqual(plain(events[0].flavor), 'You enter a "hidden" room...');
+    assert.strictEqual(actNames(events[1].acts), "Hive, Glory");
+    assert.strictEqual(eventId("Doll Room"), "EVENT.DOLL_ROOM");
+    assert.strictEqual(eventId("The Merchant???"), "EVENT.FAKE_MERCHANT");
+    // The saved file: every entry is [name, acts, description, flavour, picture], and its picture exists.
+    const saved = require("../public/event-info.json");
+    for (const [id, entry] of Object.entries(saved)) {
+      assert.match(id, /^EVENT\.[A-Z0-9_]+$/);
+      assert.strictEqual(entry.length, 5, id);
+      if (entry[4]) {
+        for (const dir of ["img/events", "img/events/small"])
+          assert(fs.existsSync(require("path").join(__dirname, "..", "public", dir, entry[4])), `${dir}/${entry[4]} is missing`);
+      }
+    }
+    assert(saved["EVENT.TRIAL"] && saved["EVENT.THE_TRIAL"], "a wiki name starting with The is kept both ways");
   }
 
   await db.close();

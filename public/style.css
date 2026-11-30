@@ -1075,6 +1075,31 @@ td.mates-cell {
   font-size: 13px;
   line-height: 1.45;
 }
+/* Event popup: the wiki picture on top, then name, acts, what happens and the game's text. */
+.event-preview {
+  width: 300px;
+}
+.event-preview img {
+  display: block;
+  width: 160px;
+  height: auto;
+  margin: 0 auto 10px;
+  border-radius: 6px;
+}
+.event-preview p {
+  margin-top: 8px;
+}
+.event-preview .event-flavor {
+  color: var(--dim);
+  font-style: italic;
+}
+.event-thumb {
+  display: block;
+  flex: none;
+  width: 40px;
+  height: auto;
+  border-radius: 4px;
+}
 .area-thumb {
   display: block;
   flex: none;
@@ -1474,6 +1499,16 @@ body.run-open {
   height: 36px;
   margin: -6px 0; /* taller than the text; don't stretch the row */
   flex: none;
+}
+.log-room img.log-event {
+  width: 32px;
+  height: auto;
+  margin: -8px 0;
+  border-radius: 3px;
+  flex: none;
+}
+.log-room[data-event] {
+  cursor: help;
 }
 .log-line + .log-line {
   margin-top: 2px;

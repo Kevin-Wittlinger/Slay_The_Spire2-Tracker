@@ -190,6 +190,31 @@ function loadRelicInfo() {
   return relicInfo;
 }
 
+// Event name, acts, description, flavour text and picture, from the wiki (public/event-info.json,
+// rebuilt with `npm run update:events`):
+//   { "EVENT.BRAIN_LEECH": ["Brain Leech", "Overgrowth, Underdocks, Hive", "You contract...", "*thunk*...", "brain_leech.png"] }
+// Pictures are img/events/small/<file> in tables and img/events/<file> in the popup.
+let eventInfo = null;
+function loadEventInfo() {
+  eventInfo ||= fetch("event-info.json?v=1")
+    .then((res) => (res.ok ? res.json() : {}))
+    .catch(() => ({}));
+  return eventInfo;
+}
+
+// An event's small picture + name, with the wiki popup on hover (setupCardPreview). info is the loaded
+// event-info.json; an event it doesn't know shows just its name.
+function eventCell(id, info, name = pretty(id)) {
+  const picture = info?.[id]?.[4];
+  const img = picture
+    ? el("img", { class: "event-thumb", src: `img/events/small/${picture}`, alt: "", width: 40, loading: "lazy" })
+    : null;
+  img?.addEventListener("error", () => img.remove(), { once: true });
+  const cell = el("span", { class: "icon-cell" }, img, el("span", { text: name }));
+  if (info?.[id]) cell.dataset.event = id;
+  return cell;
+}
+
 // Area thumbnail + name (public/img/areas/<id>.png, shrunk from the wiki's area pictures). The Areas
 // tab sends the display name ("Hive"), so it is matched back to the id in game-data.js; an area without a
 // picture just shows its name.
@@ -347,7 +372,21 @@ function setupCardPreview() {
     el("div", { class: "relic-preview-head" }, relicImg, el("div", {}, relicName, relicRarity)),
     relicText,
   );
-  document.body.append(preview, relicPreview);
+  // Events: the wiki picture, name, acts, what happens, and the game's own text in italics.
+  const eventImg = el("img", { alt: "", width: 160 });
+  const eventName = el("strong");
+  const eventActs = el("span", { class: "relic-rarity" });
+  const eventText = el("p");
+  const eventFlavor = el("p", { class: "event-flavor" });
+  const eventPreview = el(
+    "div",
+    { class: "relic-preview event-preview", hidden: "" },
+    eventImg,
+    el("div", {}, eventName, eventActs),
+    eventText,
+    eventFlavor,
+  );
+  document.body.append(preview, relicPreview, eventPreview);
   const big = preview.firstChild;
   let current = null;
 
@@ -367,12 +406,31 @@ function setupCardPreview() {
     current = null;
     preview.hidden = true;
     relicPreview.hidden = true;
+    eventPreview.hidden = true;
   };
   const cardCellOf = (node) => {
     const cell = node instanceof Element ? node.closest(".icon-cell") : null;
     return cell?.querySelector(".card-thumb") ? cell : null;
   };
   const relicCellOf = (node) => (node instanceof Element ? node.closest(".icon-cell[data-relic]") : null);
+  const eventCellOf = (node) => (node instanceof Element ? node.closest("[data-event]") : null);
+
+  const showEvent = async (cell) => {
+    const [name, acts, description, flavor, picture] = (await loadEventInfo())[cell.dataset.event] || [];
+    if (current !== cell || !name) return; // the pointer moved on, or the wiki has nothing on it
+    eventImg.hidden = !picture;
+    if (picture) eventImg.src = `img/events/${picture}`;
+    // Plain text only: wiki text is never put in as HTML.
+    eventName.textContent = name;
+    eventActs.textContent = acts ? `Act: ${acts}` : "";
+    eventText.textContent = description || "";
+    eventFlavor.textContent = flavor || "";
+    eventFlavor.hidden = !flavor;
+    eventPreview.hidden = false;
+    placeBeside(eventPreview, cell, 300, 380);
+    // The picture may load after the popup is placed and make it taller.
+    eventImg.onload = () => current === cell && placeBeside(eventPreview, cell, 300, 380);
+  };
 
   const showRelic = async (cell) => {
     const id = cell.dataset.relic;
@@ -390,6 +448,13 @@ function setupCardPreview() {
   };
 
   document.addEventListener("mouseover", (event) => {
+    const eventCell = eventCellOf(event.target);
+    if (eventCell) {
+      if (eventCell === current) return;
+      hide();
+      current = eventCell;
+      return showEvent(eventCell);
+    }
     const relic = relicCellOf(event.target);
     if (relic) {
       if (relic === current) return;
@@ -1163,9 +1228,10 @@ function renderTable(rows, host) {
 // ---------- events ----------
 // Each event with the run win rate of runs that met it, opening to show every choice made there and
 // the run win rate after it. The server sends one row per event + choice (db/queries.js "choices").
+// Ancients (Neow and the act 2/3 ones) are left out there: their choices are relics, see Relic WR.
 
-// "NEOW" choices and other Ancients' are relic keys ("GOLDEN_PEARL.title", "SEA_GLASS.DEFECT.title"),
-// shown with the relic's icon; event options ("X.pages.Y.options.Z.title") go through choiceName (run.js),
+// A choice that is a relic key ("GOLDEN_PEARL.title", "SEA_GLASS.DEFECT.title") is shown with the
+// relic's icon (only Ancients use these today, so it is a fallback); event options ("X.pages.Y.options.Z.title") go through choiceName (run.js),
 // and a chain of clicks ("A > B") reads "A › B".
 function eventChoiceCell(choice) {
   if (!choice) return el("span", { class: "dim", text: "No choice recorded" });
@@ -1201,7 +1267,8 @@ function bestPctCell(row) {
 }
 
 // enchantRows: which card each enchantment went on, per event + choice (db/queries.js choice_cards).
-function renderEvents(rows, host, enchantRows = []) {
+// info: event-info.json (pictures and wiki text), see loadEventInfo.
+function renderEvents(rows, host, enchantRows = [], info = {}) {
   if (!rows.length) {
     swapView(host, el("div", { class: "empty", text: emptyMessage() }));
     return;
@@ -1266,7 +1333,7 @@ function renderEvents(rows, host, enchantRows = []) {
     const head = el(
       "tr",
       { class: "event-row" },
-      el("td", {}, el("span", { class: "event-name" }, toggle, el("span", { text: event.name }), el("span", { class: "hint", text: `${event.choices.length} choice${event.choices.length === 1 ? "" : "s"}` }))),
+      el("td", {}, el("span", { class: "event-name" }, toggle, eventCell(event.id, info, event.name), el("span", { class: "hint", text: `${event.choices.length} choice${event.choices.length === 1 ? "" : "s"}` }))),
       buildCell(null, "seen", event.seen),
       buildCell(null, "run_wins", event.run_wins),
       buildCell(null, "run_win_pct", event.run_win_pct),
@@ -1529,7 +1596,7 @@ async function renderView(loadId) {
     // With one character picked, the play-rate chart still needs everyone's runs (same other filters).
     // Trends also shows the top cards and relics, from the Card WR and Relic WR statistics.
     const events = tab?.kind === "events";
-    const [rows, allRows, cardRows, relicRows, enchantRows] = await Promise.all([
+    const [rows, allRows, cardRows, relicRows, enchantRows, eventData] = await Promise.all([
       api(`/api/table/${state.tab}?${statsQuery()}`),
       trends && character
         ? api(`/api/table/${state.tab}?${statsQuery({ allCharacters: true })}`)
@@ -1538,6 +1605,8 @@ async function renderView(loadId) {
       trends ? api(`/api/table/relic_win_rate?${statsQuery()}`).catch(() => []) : null,
       // Events also lists which cards their enchantments went on.
       events ? api(`/api/table/choice_cards?${statsQuery()}`).catch(() => []) : null,
+      // ...and each event's picture and wiki text.
+      events ? loadEventInfo() : null,
     ]);
     let shown = tab?.kind === "trends" ? rows : await withCardInfo(rows);
     // Solo runs have no teammates, so an all-solo table leaves that column out.
@@ -1553,7 +1622,7 @@ async function renderView(loadId) {
         relicRows,
         minRuns: Number($("fMin").value) || 1,
       });
-    else if (events) renderEvents(rows, host, enchantRows || []);
+    else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
     else renderTable(shown, host);
   } catch (error) {
     if (loadId !== state.loadId) return;
