@@ -1194,11 +1194,8 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   const filteredCols = new Set(); // columns that got a dropdown
   cols.forEach((col, i) => {
     const th = el("th", { scope: "col", tabindex: "0", text: columnLabel(col) });
-    // A column that needs explaining gets it on hover, and a small "?" so people know to look.
-    if (COLUMN_HINTS[col]) {
-      th.title = COLUMN_HINTS[col];
-      th.append(el("span", { class: "col-hint", "aria-hidden": "true", text: "?" }));
-    }
+    // A column that needs explaining gets it on hover.
+    if (COLUMN_HINTS[col]) th.title = COLUMN_HINTS[col];
     // Clicking cycles: first direction -> opposite direction -> back to default order.
     // Text starts A-Z; numbers start highest first.
     const firstAscending = typeof data.find((row) => row.cells[i] != null)?.cells[i] === "string";
@@ -1314,10 +1311,6 @@ function renderSynergies(rows, host) {
       el("span", { class: "dim", text: "Example: +41 means the group wins 41 percentage points more often than its cards do separately." }),
     ),
     ...lists,
-    el("p", {
-      class: "hint",
-      text: "Cards picked into the same deck (the starting deck, curses and status cards left out). Win % is the run win rate when all of them were in the final deck. Ranked with the number of runs in mind, so 9 wins in 9 runs comes before 2 in 2. A group needs at least 3, 4 or 5 runs (for 2, 3 or 4 cards), or the Min sample if higher.",
-    }),
   );
 }
 
