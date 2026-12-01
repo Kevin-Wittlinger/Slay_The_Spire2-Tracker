@@ -198,7 +198,7 @@ function relicCell(value) {
       class: "ancient-icon",
       src: `img/ancients/${ancient.toLowerCase()}.png`,
       alt: ancient,
-      title: `Offered by ${ancient}`,
+      "data-ancient": ancient, // hovering it shows the Ancient's name (setupCardPreview)
       width: 26,
       height: 26,
       loading: "lazy",
@@ -445,8 +445,15 @@ function setupCardPreview() {
   const relicCellOf = (node) => (node instanceof Element ? node.closest(".icon-cell[data-relic]") : null);
   const eventCellOf = (node) => (node instanceof Element ? node.closest("[data-event]") : null);
 
+  // Hovering something the wiki has nothing on: the "?" cursor marks it (style.css, .no-info).
+  const markMissing = (cell) => {
+    cell.classList.add("no-info");
+    cell.title ||= "No description on the wiki";
+  };
+
   const showEvent = async (cell) => {
     const [name, acts, description, flavor, picture] = (await loadEventInfo())[cell.dataset.event] || [];
+    if (!name) markMissing(cell);
     if (current !== cell || !name) return; // the pointer moved on, or the wiki has nothing on it
     eventImg.hidden = !picture;
     if (picture) eventImg.src = `img/events/${picture}`;
@@ -465,19 +472,40 @@ function setupCardPreview() {
   const showRelic = async (cell) => {
     const id = cell.dataset.relic;
     const [rarity, description] = (await loadRelicInfo())[id] || [];
-    if (current !== cell) return; // the pointer moved on while the data loaded
-    if (!description) return; // no wiki text for this relic (e.g. the Fake Merchant's): no popup
-    const icon = cell.querySelector("img");
+    if (!description) markMissing(cell); // no wiki text for this relic (e.g. the Fake Merchant's): no popup
+    if (current !== cell || !description) return; // or the pointer moved on while the data loaded
+    const icon = cell.querySelector("img.cell-icon");
     relicImg.hidden = !icon;
     if (icon) relicImg.src = icon.getAttribute("src");
     relicName.textContent = pretty(id);
     relicRarity.textContent = rarity;
     relicText.textContent = description; // plain text only: wiki text is never put in as HTML
+    relicText.hidden = false;
+    relicPreview.classList.remove("name-only");
     relicPreview.hidden = false;
     placeBeside(relicPreview, cell, 280, 120);
   };
 
+  // The Ancient icon after an Ancient's relic: the same small popup, with the Ancient's name.
+  const showAncient = (icon) => {
+    relicImg.hidden = false;
+    relicImg.src = icon.getAttribute("src");
+    relicName.textContent = icon.dataset.ancient;
+    relicRarity.textContent = "Ancient";
+    relicText.hidden = true;
+    relicPreview.classList.add("name-only");
+    relicPreview.hidden = false;
+    placeBeside(relicPreview, icon, 200, 70);
+  };
+
   document.addEventListener("mouseover", (event) => {
+    const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient]") : null;
+    if (ancient) {
+      if (ancient === current) return;
+      hide();
+      current = ancient;
+      return showAncient(ancient);
+    }
     const eventCell = eventCellOf(event.target);
     if (eventCell) {
       if (eventCell === current) return;

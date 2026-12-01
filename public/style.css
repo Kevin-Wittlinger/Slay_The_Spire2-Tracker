@@ -1104,7 +1104,10 @@ td.mates-cell {
 .icon-cell:has(.card-thumb) {
   cursor: zoom-in;
 }
-.icon-cell[data-relic] {
+/* The "?" cursor only on a relic or event the wiki has no description for (app.js, markMissing);
+   the rest show their popup on hover. */
+.icon-cell[data-relic].no-info,
+[data-event].no-info {
   cursor: help;
 }
 /* The Ancient that offers a relic (Neow, Darv...), after the relic's name. */
@@ -1141,6 +1144,10 @@ td.mates-cell {
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   pointer-events: none; /* never steals the hover from the row underneath */
+}
+.relic-preview.name-only {
+  width: auto; /* the Ancient popup: just the icon and name */
+  padding-right: 18px;
 }
 .relic-preview[hidden] {
   display: none;
@@ -1601,9 +1608,6 @@ body.run-open {
   margin: -8px 0;
   border-radius: 3px;
   flex: none;
-}
-.log-room[data-event] {
-  cursor: help;
 }
 .log-line + .log-line {
   margin-top: 2px;
