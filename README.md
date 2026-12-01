@@ -95,7 +95,7 @@ On the Enemies tab, a **Weak** encounter is from the easier pool of regular figh
 - Win rate for a card or relic means: of the runs that ended with it, the share that were wins. Starter cards and
   starting relics are left out. Small samples are noisy, so raise "Min sample".
 - Hovering a card or relic shows its picture or a popup with its rarity and what it does.
-- Card, relic, monster, map and area images and relic text come from the
+- Card, relic, monster, map and area images, the background art and relic text come from the
   [Slay the Spire wiki](https://slaythespire.wiki.gg/).
 - The site uses Google Analytics, which sets cookies.
 

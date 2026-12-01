@@ -29,6 +29,29 @@ body {
     "Segoe UI",
     sans-serif;
 }
+/* Game art (the Glory act backdrop, from the wiki) in the margins left and right of the page. The middle,
+   where the tables are, fades to the plain background, so on narrow screens no art shows at all. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(18 20 26 / 0.35) 0,
+      var(--bg) calc(50% - 570px),
+      var(--bg) calc(50% + 570px),
+      rgb(18 20 26 / 0.35) 100%
+    ),
+    url("img/backgrounds/glory.webp") center / cover no-repeat;
+}
+@media (max-width: 1240px) {
+  body::before {
+    display: none;
+  }
+}
 
 /* ---------- controls ---------- */
 button,
