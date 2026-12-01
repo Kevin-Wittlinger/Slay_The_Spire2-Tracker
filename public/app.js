@@ -688,14 +688,15 @@ function fixTab() {
 
 // The filters that apply right now, empty ones left out.
 // allCharacters: leave the character out (the Trends play-rate chart always compares them).
-function activeFilters({ allCharacters = false } = {}) {
+// tab: the tab the filters are for (the open one unless asked; a tab button prefetches its own).
+function activeFilters({ allCharacters = false, tab = state.tab } = {}) {
   const active = {};
   for (const [name, id] of Object.entries(FILTER_INPUTS)) {
     const value = $(id).value;
     if (!value) continue;
     if (name === "character" && allCharacters) continue;
-    if (name === "source" && state.tab !== "relic_win_rate") continue;
-    if (name === "size" && state.tab !== "card_synergies") continue;
+    if (name === "source" && tab !== "relic_win_rate") continue;
+    if (name === "size" && tab !== "card_synergies") continue;
     // Everyone is always solo runs; the dropdown keeps its value for when a profile is viewed again.
     if (name === "mode" && !multiplayerAllowed()) continue;
     if (name === "min" && !(Number(value) > 1)) continue;
@@ -767,6 +768,38 @@ function scopeParams(params = new URLSearchParams()) {
 
 function statsQuery(options) {
   return scopeParams(new URLSearchParams(activeFilters(options))).toString();
+}
+
+// Statistics answers, kept in memory for a short while so going back to a tab (or the overview cards,
+// which every tab shares) doesn't ask the server again. The URL holds every filter and the data version
+// (?v=, changed after an import or a delete), so a remembered answer is never for other data. Failures
+// aren't kept. STATS_TTL matches the catch-up refresh when the browser tab comes back (wireEvents).
+const STATS_TTL = 2 * 60 * 1000;
+const statsMemory = new Map(); // url -> { promise, time }
+function statsApi(url) {
+  const now = Date.now();
+  const hit = statsMemory.get(url);
+  if (hit && now - hit.time < STATS_TTL) return hit.promise;
+  if (statsMemory.size >= 60) {
+    // Drop the oldest (Map keeps insertion order).
+    for (const key of [...statsMemory.keys()].slice(0, 20)) statsMemory.delete(key);
+  }
+  const promise = api(url);
+  statsMemory.set(url, { promise, time: now });
+  promise.catch(() => statsMemory.get(url)?.promise === promise && statsMemory.delete(url));
+  return promise;
+}
+
+// Every statistics request a tab makes (see renderView), so hovering its button can start them early.
+function tabRequests(tab) {
+  const query = statsQuery({ tab: tab.id });
+  const urls = [`/api/table/${tab.id}?${query}`, ...(tab.below || []).map((other) => `/api/table/${other.id}?${query}`)];
+  if (tab.kind === "events") urls.push(`/api/table/choice_cards?${query}`);
+  if (tab.kind === "trends") {
+    urls.push(`/api/table/card_win_rate?${query}`, `/api/table/relic_win_rate?${query}`);
+    if ($("fChar").value) urls.push(`/api/table/${tab.id}?${statsQuery({ tab: tab.id, allCharacters: true })}`);
+  }
+  return urls;
 }
 
 function viewLabel() {
@@ -886,17 +919,12 @@ const COMPARE_ROWS = {
     ["Wins", "wins"],
   ],
 };
-// The other card table's rows, per filter set, so ticking a box doesn't refetch them.
-const compareCache = new Map();
 let compareDraw = 0;
 
+// The other card table's rows (remembered by statsApi, so ticking a box doesn't refetch them; on
+// Card WR & PR they are the table already shown below).
 function compareRowsFor(tab) {
-  const key = `${tab}?${statsQuery()}`;
-  if (!compareCache.has(key)) {
-    if (compareCache.size > 8) compareCache.clear();
-    compareCache.set(key, api(`/api/table/${tab}?${statsQuery()}`).catch(() => []));
-  }
-  return compareCache.get(key);
+  return statsApi(`/api/table/${tab}?${statsQuery()}`).catch(() => []);
 }
 
 function compareHeader(kind, id, onRemove) {
@@ -1068,6 +1096,10 @@ function buildCell(row, col, value) {
   return td;
 }
 
+// Rows a table draws straight away, then how many more at a time after that (see draw in renderTable).
+const FIRST_ROWS = 120;
+const MORE_ROWS = 250;
+
 // options.compare: false leaves out the Compare tool (a stacked table whose kind the one above already compares).
 function renderTable(rows, host, tab = state.tab, options = {}) {
   if (!rows.length) {
@@ -1200,6 +1232,7 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   const defaultCol = cols.indexOf(ALPHABETICAL_TABS[tab]);
 
   const tbody = el("tbody");
+  let drawToken = 0;
   const count = el("span", { class: "row-count" });
   const headerCells = [];
 
@@ -1220,7 +1253,18 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     headerCells.forEach((th, i) => {
       th.setAttribute("aria-sort", i === sortCol ? (ascending ? "ascending" : "descending") : "none");
     });
-    tbody.replaceChildren(...visible.map(rowElement));
+    // Big tables (Card WR has hundreds of rows, each with pictures) show their first rows at once and
+    // add the rest just after, so the table appears without waiting for every row to be built.
+    // A newer draw (search, sort) stops an older one's adding.
+    const token = ++drawToken;
+    tbody.replaceChildren(...visible.slice(0, FIRST_ROWS).map(rowElement));
+    let next = FIRST_ROWS;
+    const addMore = () => {
+      if (token !== drawToken || next >= visible.length) return;
+      tbody.append(...visible.slice(next, (next += MORE_ROWS)).map(rowElement));
+      setTimeout(addMore);
+    };
+    if (visible.length > FIRST_ROWS) setTimeout(addMore);
     count.textContent =
       visible.length === data.length
         ? `${nf.format(data.length)} rows`
@@ -1725,9 +1769,13 @@ function renderEvents(rows, host, enchantRows = [], info = {}) {
 }
 
 // ---------- data loading ----------
-async function renderOverview(loadId) {
-  const [o] = await api(`/api/table/overview?${statsQuery()}`);
-  if (loadId !== state.loadId) return;
+// Its own counter, not state.loadId: a tab switch (which leaves the overview alone) mustn't throw away
+// an overview still loading for new filters.
+let overviewLoad = 0;
+async function renderOverview() {
+  const loadId = ++overviewLoad;
+  const [o] = await statsApi(`/api/table/overview?${statsQuery()}`);
+  if (loadId !== overviewLoad) return;
   const runsLabel = { multi: "Multiplayer runs", all: "Solo + multiplayer runs" }[activeFilters().mode] || "Solo runs";
   const counted = $("fAbandoned").value !== "exclude";
   const items = [
@@ -1818,18 +1866,20 @@ async function renderView(loadId) {
     const events = tab?.kind === "events";
     // Tables shown under this one on the same tab (Characters/Asc: ascensions under characters).
     const below = tab?.below || [];
+    // The same URLs a hover on the tab button prefetches (tabRequests), through the same memory.
+    const query = statsQuery();
     const [rows, allRows, cardRows, relicRows, enchantRows, eventData, belowRows] = await Promise.all([
-      api(`/api/table/${state.tab}?${statsQuery()}`),
+      statsApi(`/api/table/${state.tab}?${query}`),
       trends && character
-        ? api(`/api/table/${state.tab}?${statsQuery({ allCharacters: true })}`)
+        ? statsApi(`/api/table/${state.tab}?${statsQuery({ allCharacters: true })}`)
         : null,
-      trends ? api(`/api/table/card_win_rate?${statsQuery()}`).catch(() => []) : null,
-      trends ? api(`/api/table/relic_win_rate?${statsQuery()}`).catch(() => []) : null,
+      trends ? statsApi(`/api/table/card_win_rate?${query}`).catch(() => []) : null,
+      trends ? statsApi(`/api/table/relic_win_rate?${query}`).catch(() => []) : null,
       // Events also lists which cards their enchantments went on.
-      events ? api(`/api/table/choice_cards?${statsQuery()}`).catch(() => []) : null,
+      events ? statsApi(`/api/table/choice_cards?${query}`).catch(() => []) : null,
       // ...and each event's picture and wiki text.
       events ? loadEventInfo() : null,
-      Promise.all(below.map((other) => api(`/api/table/${other.id}?${statsQuery()}`))),
+      Promise.all(below.map((other) => statsApi(`/api/table/${other.id}?${query}`))),
     ]);
     let shown = tab?.kind === "trends" ? rows : await withCardInfo(rows);
     // Solo runs have no teammates, so an all-solo table leaves that column out.
@@ -1933,7 +1983,7 @@ async function refresh({ withFilters = true } = {}) {
     if (loadId !== state.loadId) return;
     writeHash();
     await Promise.all([
-      renderOverview(loadId),
+      renderOverview(),
       renderView(loadId),
       updateStatus(),
     ]);
@@ -1951,10 +2001,11 @@ async function refresh({ withFilters = true } = {}) {
 }
 
 // Only the table and overview depend on filters/tabs, so skip refetching dropdown options.
-function refreshStats() {
+// withOverview: false when only the tab changed (the overview cards don't depend on it).
+function refreshStats({ withOverview = true } = {}) {
   const loadId = ++state.loadId;
   writeHash();
-  renderOverview(loadId).catch((error) => setStatus(error.message, "warn"));
+  if (withOverview) renderOverview().catch((error) => setStatus(error.message, "warn"));
   renderView(loadId);
 }
 
@@ -1997,8 +2048,15 @@ function setTab(id) {
   state.tab = id;
   tableMemory.clear();
   renderTabs();
-  refreshStats();
+  refreshStats({ withOverview: false }); // the overview cards don't depend on the tab
   $("tabs").scrollIntoView({ block: "nearest" });
+}
+
+// Pointing at (or tabbing to) a tab button starts loading its statistics, so they are often ready by
+// the click. Only that tab's own requests, once per filter set (statsApi remembers them).
+function prefetchTab(tab) {
+  if (tab.id === state.tab) return;
+  for (const url of tabRequests(tab)) statsApi(url).catch(() => {});
 }
 
 function renderTabs() {
@@ -2011,6 +2069,8 @@ function renderTabs() {
         "aria-pressed": String(tab.id === state.tab),
         text: tab.title,
         onclick: () => setTab(tab.id),
+        onpointerenter: () => prefetchTab(tab),
+        onfocus: () => prefetchTab(tab),
       }),
     ),
   );
@@ -2348,6 +2408,7 @@ function submitDelete(event) {
     });
     state.me = null;
     state.dataVersion = Date.now(); // skip cached statistics that still include the deleted runs
+    statsMemory.clear();
     closeSettings();
     await setView("global");
     setStatus("Your account and its runs have been deleted.", "live");
@@ -2428,6 +2489,7 @@ async function importFiles(files) {
     });
     for (const key of Object.keys(totals)) totals[key] += result[key] || 0;
     state.dataVersion = Date.now();
+    statsMemory.clear();
     batch = [];
     batchBytes = 2;
   };
