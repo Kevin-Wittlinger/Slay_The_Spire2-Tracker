@@ -29,8 +29,21 @@ body {
     "Segoe UI",
     sans-serif;
 }
-/* Game art (the Glory act backdrop, from the wiki) in the margins left and right of the page. The middle,
-   where the tables are, fades to the plain background, so on narrow screens no art shows at all. */
+/* Game art (act backdrops from the wiki) in the margins left and right of the page. The middle, where
+   the tables are, fades to the plain background, so on narrow screens no art shows at all. Glory is the
+   default; picking an area in the Area filter shows that area's backdrop (app.js sets body[data-area]). */
+body {
+  --backdrop: url("img/backgrounds/glory.webp");
+}
+body[data-area="OVERGROWTH"] {
+  --backdrop: url("img/backgrounds/overgrowth.webp");
+}
+body[data-area="UNDERDOCKS"] {
+  --backdrop: url("img/backgrounds/underdocks.webp");
+}
+body[data-area="HIVE"] {
+  --backdrop: url("img/backgrounds/hive.webp");
+}
 body::before {
   content: "";
   position: fixed;
@@ -45,7 +58,7 @@ body::before {
       var(--bg) calc(50% + 570px),
       rgb(18 20 26 / 0.35) 100%
     ),
-    url("img/backgrounds/glory.webp") center / cover no-repeat;
+    var(--backdrop) center / cover no-repeat;
 }
 @media (max-width: 1240px) {
   body::before {

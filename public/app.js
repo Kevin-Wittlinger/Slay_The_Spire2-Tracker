@@ -715,6 +715,8 @@ function viewToken() {
 }
 
 function writeHash() {
+  // Runs whenever filters change, so the side art follows the Area filter here too (style.css).
+  document.body.dataset.area = $("fArea").value;
   if (state.page === "achievements") {
     const other = otherProfile(); // someone else's badges carry their id, like the stats view does
     return history.replaceState(null, "", `#view=achievements${other ? `:${other.id}:${other.username}` : ""}`);
