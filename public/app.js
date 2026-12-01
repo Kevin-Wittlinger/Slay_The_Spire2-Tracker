@@ -84,6 +84,11 @@ const FIGHT_ICONS = {
   boss: ["boss", 38, 43],
 };
 
+// Each character's colour (game-data.js), used to tint the overview cards while filtering by them.
+const CHARACTER_COLORS = Object.fromEntries(
+  GAME_DATA.characters.map((c) => [characterSlug(c.id), c.color]),
+);
+
 // The filter-row logos are drawn smaller so all characters fit on one line.
 const PICKER_SCALE = 0.7;
 
@@ -717,6 +722,10 @@ function viewToken() {
 function writeHash() {
   // Runs whenever filters change, so the side art follows the Area filter here too (style.css).
   document.body.dataset.area = $("fArea").value;
+  // The overview cards take the picked character's colour (style.css, .cards.tinted).
+  const charColor = CHARACTER_COLORS[characterSlug($("fChar").value)];
+  $("overview").classList.toggle("tinted", Boolean(charColor));
+  $("overview").style.setProperty("--char", charColor || "");
   if (state.page === "achievements") {
     const other = otherProfile(); // someone else's badges carry their id, like the stats view does
     return history.replaceState(null, "", `#view=achievements${other ? `:${other.id}:${other.username}` : ""}`);

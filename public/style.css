@@ -373,6 +373,14 @@ main {
   color: var(--dim);
   font-size: 12px;
 }
+/* While a character is picked, the cards take its colour (--char, set by app.js). */
+.cards.tinted .stat {
+  border-color: color-mix(in srgb, var(--char) 55%, var(--line));
+  background: color-mix(in srgb, var(--char) 7%, var(--panel));
+}
+.cards.tinted .stat b {
+  color: var(--char);
+}
 /* The Abandoned card's "count as losses" switch, on the number's line so the card keeps the
    same height as the others. */
 .stat-head {
