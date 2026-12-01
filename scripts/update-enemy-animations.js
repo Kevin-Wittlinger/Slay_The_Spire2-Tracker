@@ -8,7 +8,7 @@
 // enemies are the pictures in public/img/monsters/ (ENCOUNTER.NIBBITS_WEAK -> nibbits.png). Each is matched
 // to the wiki's "StS2_<Name>_Idle.webp" by name; group fights use one of their members (GROUPS below).
 // An enemy without an animation falls back to the wiki's still picture "StS2_<Name>.png", and one with
-// neither gets no popup.
+// neither gets no popup. The Kaiser Crab shows its two claws (CLAWS below).
 //
 // The wiki's animations are 1-7 MB, so each is cut to at most 180x180 pixels and every other frame (more
 // for long ones, at most ~80 frames) - about 250 KB each. It only reads from the wiki and skips enemies it
@@ -44,7 +44,20 @@ const GROUPS = {
   test_subject: "test_subject_phase_1",
   the_kin: "kin_priest",
   the_lost_and_forgotten: "the_lost",
-  kaiser_crab: null, // the wiki only has the crab in separate parts, each very wide
+  kaiser_crab: "kaiser_crab_claws", // built from two wiki files, see CLAWS
+};
+
+// The Kaiser Crab is fought as its two claws. The wiki has the whole crab (3178x1309) once per part, with
+// only that part moving, so each claw is cut out of its own file and the two are put side by side. The
+// left claw's shorter loop is slowed to the right claw's length so both repeat together without a jump.
+const CLAWS = {
+  key: "kaiser_crab_claws",
+  width: 280, // wider than BOX: two claws side by side
+  gap: 40, // source pixels between the claws
+  parts: [
+    { file: "StS2_Kaiser_Crab_Left_Idle.webp", crop: { left: 0, top: 440, width: 1080, height: 780 } },
+    { file: "StS2_Kaiser_Crab_Right_Idle.webp", crop: { left: 2280, top: 450, width: 898, height: 770 } },
+  ],
 };
 
 function loadSharp() {
@@ -119,6 +132,43 @@ async function shrinkAnimation(sharp, buffer) {
 const shrinkStill = (sharp, buffer) =>
   sharp(buffer).resize({ width: BOX, height: BOX, fit: "inside", withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
 
+// The Kaiser Crab's two claws side by side, each moving (CLAWS above). Null if a file is missing.
+async function buildClaws(sharp) {
+  const parts = [];
+  for (const part of CLAWS.parts) {
+    const source = await download(part.file);
+    if (!source) return null;
+    const pages = (await sharp(source, { animated: true }).metadata()).pages || 1;
+    parts.push({ ...part, source, pages });
+  }
+  const longest = Math.max(...parts.map((p) => p.pages));
+  const step = Math.max(2, Math.ceil(longest / MAX_FRAMES));
+  const height = Math.max(...parts.map((p) => p.crop.height));
+  const width = parts.reduce((sum, p) => sum + p.crop.width, 0) + CLAWS.gap * (parts.length - 1);
+  const frames = [];
+  for (let i = 0; i < longest; i += step) {
+    const layers = [];
+    let left = 0;
+    for (const part of parts) {
+      const page = Math.floor((i * part.pages) / longest); // a shorter loop is stretched to the longest
+      layers.push({
+        input: await sharp(part.source, { page }).extract(part.crop).png().toBuffer(),
+        left,
+        top: height - part.crop.height, // claws stand on the same line
+      });
+      left += part.crop.width + CLAWS.gap;
+    }
+    const frame = await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite(layers)
+      .png()
+      .toBuffer();
+    frames.push(await sharp(frame).resize({ width: CLAWS.width }).png().toBuffer());
+  }
+  return sharp(frames, { join: { animated: true } })
+    .webp({ quality: QUALITY, effort: 4, loop: 0, delay: frames.map(() => 50 * step) })
+    .toBuffer();
+}
+
 // "the_lost" -> "The_Lost" (the wiki's file name style).
 const wikiName = (key) => key.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join("_");
 
@@ -152,7 +202,9 @@ async function main() {
       const target = path.join(OUT, file);
       if (!fs.existsSync(target)) {
         let data = null;
-        if (animations.has(key)) {
+        if (key === CLAWS.key) {
+          data = await buildClaws(sharp);
+        } else if (animations.has(key)) {
           const source = await download(animations.get(key));
           if (source) data = await shrinkAnimation(sharp, source);
         } else {
