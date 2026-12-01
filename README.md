@@ -112,4 +112,4 @@ that file says what to add for new game content. After changing anything in `pub
 `public/index.html` so browsers load the new version.
 
 Wiki data can be refreshed after a game patch with `npm run update:relics` (relic text) and
-`npm run update:map-icons` (map icons).
+`npm run update:map-icons` (map icons) and `npm run update:ancient-icons` (Ancient icons).

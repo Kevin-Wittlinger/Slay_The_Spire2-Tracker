@@ -189,17 +189,18 @@ function relicCell(value) {
   if (!match) return null;
   const cell = iconCell(`img/relics/${match[1].toLowerCase()}.png`, value, "relic");
   cell.dataset.relic = value; // the popup (setupCardPreview) looks the description up by this id
-  // An Ancient's relic also shows that Ancient's map icon (img/map/neow.png...) after its name.
+  // An Ancient's relic also shows that Ancient's icon (img/ancients/neow.png..., from
+  // `npm run update:ancient-icons`) after its name.
   loadRelicInfo().then((info) => {
     const ancient = info[value]?.[2];
     if (!ancient || !/^[A-Za-z]+$/.test(ancient)) return;
     const img = el("img", {
       class: "ancient-icon",
-      src: `img/map/${ancient.toLowerCase()}.png`,
+      src: `img/ancients/${ancient.toLowerCase()}.png`,
       alt: ancient,
       title: `Offered by ${ancient}`,
-      width: 20,
-      height: 20,
+      width: 26,
+      height: 26,
       loading: "lazy",
     });
     img.addEventListener("error", () => img.remove(), { once: true });

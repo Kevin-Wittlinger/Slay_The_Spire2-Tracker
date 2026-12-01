@@ -619,13 +619,13 @@ async function main() {
     assert.deepStrictEqual(await giftOrigins(), expectedGifts);
     await giftDb.close();
   }
-  // Every Ancient named in relic-info.json has its map icon (the icon after an Ancient relic's name).
+  // Every Ancient named in relic-info.json has its icon (img/ancients/, shown after an Ancient relic's name).
   {
     const relicData = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "public", "relic-info.json"), "utf8"));
     const ancients = new Set(Object.values(relicData).map((entry) => entry[2]).filter(Boolean));
     for (const name of ancients) {
       assert.match(name, /^[A-Za-z]+$/);
-      assert.ok(require("fs").existsSync(require("path").join(__dirname, "..", "public", "img", "map", `${name.toLowerCase()}.png`)), `map icon for ${name}`);
+      assert.ok(require("fs").existsSync(require("path").join(__dirname, "..", "public", "img", "ancients", `${name.toLowerCase()}.png`)), `Ancient icon for ${name}`);
     }
   }
   assert.ok((await apiRelics("?source=NOT_ANCIENT")) >= 5);
