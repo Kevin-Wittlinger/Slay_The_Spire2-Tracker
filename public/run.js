@@ -102,6 +102,9 @@ function monsterPic(id, cls = "log-monster") {
   if (!match) return null;
   const img = el("img", { class: cls, src: `img/monsters/${match[1].toLowerCase()}.png`, alt: "", width: 40, height: 40, loading: "lazy" });
   img.addEventListener("error", () => img.remove(), { once: true });
+  // Hovering shows the enemy moving, as on the Enemies tab (app.js, setupCardPreview).
+  img.dataset.enemy = match[1].toLowerCase();
+  img.dataset.enemyName = pretty(id.replace(/_(NORMAL|WEAK|ELITE|BOSS)$/, ""));
   return img;
 }
 

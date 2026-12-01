@@ -10,7 +10,8 @@
     "update:relics": "node scripts/update-relic-info.js",
     "update:map-icons": "node scripts/update-map-icons.js",
     "update:ancient-icons": "node scripts/update-ancient-icons.js",
-    "update:events": "node scripts/update-event-info.js"
+    "update:events": "node scripts/update-event-info.js",
+    "update:enemy-animations": "node scripts/update-enemy-animations.js"
   },
   "engines": {
     "node": "22.x"

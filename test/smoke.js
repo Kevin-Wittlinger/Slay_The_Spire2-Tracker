@@ -628,6 +628,16 @@ async function main() {
       assert.ok(require("fs").existsSync(require("path").join(__dirname, "..", "public", "img", "ancients", `${name.toLowerCase()}.png`)), `Ancient icon for ${name}`);
     }
   }
+  // Every enemy animation in enemy-anims.json exists (img/monsters/anim/, the hover popup on enemies).
+  {
+    const publicDir = require("path").join(__dirname, "..", "public");
+    const anims = JSON.parse(require("fs").readFileSync(require("path").join(publicDir, "enemy-anims.json"), "utf8"));
+    assert.ok(Object.keys(anims).length >= 100, "enemy animations listed");
+    for (const [picture, file] of Object.entries(anims)) {
+      assert.match(file, /^[a-z0-9_]+\.webp$/);
+      assert.ok(require("fs").existsSync(require("path").join(publicDir, "img", "monsters", "anim", file)), `animation for ${picture}`);
+    }
+  }
   assert.ok((await apiRelics("?source=NOT_ANCIENT")) >= 5);
   await relicDb.close();
 

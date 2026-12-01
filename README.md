@@ -96,7 +96,8 @@ On the Enemies tab, a **Weak** encounter is from the easier pool of regular figh
 
 - Win rate for a card or relic means: of the runs that ended with it, the share that were wins. Starter cards and
   starting relics are left out. Small samples are noisy, so raise "Min sample".
-- Hovering a card or relic shows its picture or a popup with its rarity and what it does.
+- Hovering a card or relic shows its picture or a popup with its rarity and what it does. Hovering an enemy shows it
+  moving (its idle animation from the wiki).
 - Card, relic, monster, map and area images, the background art and relic text come from the
   [Slay the Spire wiki](https://slaythespire.wiki.gg/).
 - The site uses Google Analytics, which sets cookies.
@@ -115,3 +116,4 @@ that file says what to add for new game content. After changing anything in `pub
 
 Wiki data can be refreshed after a game patch with `npm run update:relics` (relic text) and
 `npm run update:map-icons` (map icons) and `npm run update:ancient-icons` (Ancient icons).
+`npm run update:enemy-animations` refreshes the enemy animations; it needs `npm install --no-save sharp` first.

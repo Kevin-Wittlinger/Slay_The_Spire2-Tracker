@@ -225,6 +225,16 @@ function loadRelicInfo() {
   return relicInfo;
 }
 
+// Enemy animations: the file in img/monsters/anim/ for each enemy picture in img/monsters/, from the
+// wiki (public/enemy-anims.json, rebuilt with `npm run update:enemy-animations`): { "nibbits": "nibbit.webp" }
+let enemyAnims = null;
+function loadEnemyAnims() {
+  enemyAnims ||= fetch("enemy-anims.json?v=1")
+    .then((res) => (res.ok ? res.json() : {}))
+    .catch(() => ({}));
+  return enemyAnims;
+}
+
 // Event name, acts, description, flavour text and picture, from the wiki (public/event-info.json,
 // rebuilt with `npm run update:events`):
 //   { "EVENT.BRAIN_LEECH": ["Brain Leech", "Overgrowth, Underdocks, Hive", "You contract...", "*thunk*...", "brain_leech.png"] }
@@ -267,6 +277,7 @@ function encounterCell(value, col) {
   const match = typeof value === "string" && value.match(/^ENCOUNTER\.([A-Z0-9_]+?)(?:_(?:NORMAL|WEAK|ELITE|BOSS))?$/);
   if (!match) return null;
   const cell = iconCell(`img/monsters/${match[1].toLowerCase()}.png`, value, col);
+  cell.dataset.enemy = match[1].toLowerCase(); // hovering shows the enemy moving (setupCardPreview)
   if (/_WEAK$/.test(value)) cell.title = "Weak: easier pool of regular fights, early in an act";
   else if (/_NORMAL$/.test(value)) cell.title = "Normal: harder pool of regular fights, later in an act";
   return cell;
@@ -421,7 +432,11 @@ function setupCardPreview() {
     eventText,
     eventFlavor,
   );
-  document.body.append(preview, relicPreview, eventPreview);
+  // Enemies: the wiki's idle animation, bigger than the table icon, with the enemy's name under it.
+  const enemyImg = el("img", { alt: "" });
+  const enemyName = el("strong");
+  const enemyPreview = el("div", { class: "relic-preview enemy-preview", hidden: "" }, enemyImg, enemyName);
+  document.body.append(preview, relicPreview, eventPreview, enemyPreview);
   const big = preview.firstChild;
   let current = null;
 
@@ -442,6 +457,7 @@ function setupCardPreview() {
     preview.hidden = true;
     relicPreview.hidden = true;
     eventPreview.hidden = true;
+    enemyPreview.hidden = true;
   };
   const cardCellOf = (node) => {
     const cell = node instanceof Element ? node.closest(".icon-cell") : null;
@@ -503,7 +519,29 @@ function setupCardPreview() {
     placeBeside(relicPreview, icon, 200, 70);
   };
 
+  // Shown once the animation has loaded; an enemy without one gets no popup.
+  const showEnemy = async (cell) => {
+    const file = (await loadEnemyAnims())[cell.dataset.enemy];
+    if (current !== cell || !file) return;
+    enemyName.textContent = cell.dataset.enemyName || cell.textContent.trim();
+    enemyImg.onload = () => {
+      if (current !== cell) return;
+      enemyPreview.hidden = false;
+      placeBeside(enemyPreview, cell, 210, 230);
+    };
+    enemyImg.onerror = () => current === cell && hide();
+    enemyImg.src = `img/monsters/anim/${file}`;
+    if (enemyImg.complete && enemyImg.naturalWidth) enemyImg.onload();
+  };
+
   document.addEventListener("mouseover", (event) => {
+    const enemy = event.target instanceof Element ? event.target.closest("[data-enemy]") : null;
+    if (enemy) {
+      if (enemy === current) return;
+      hide();
+      current = enemy;
+      return showEnemy(enemy);
+    }
     const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient]") : null;
     if (ancient) {
       if (ancient === current) return;
