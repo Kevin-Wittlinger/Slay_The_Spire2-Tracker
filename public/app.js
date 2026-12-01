@@ -519,18 +519,26 @@ function setupCardPreview() {
     placeBeside(relicPreview, icon, 200, 70);
   };
 
-  // Shown once the animation has loaded; an enemy without one gets no popup.
+  // Shown once the picture has loaded. An enemy without an animation shows its table picture enlarged.
   const showEnemy = async (cell) => {
     const file = (await loadEnemyAnims())[cell.dataset.enemy];
-    if (current !== cell || !file) return;
+    if (current !== cell) return;
+    const still = `img/monsters/${cell.dataset.enemy}.png`;
     enemyName.textContent = cell.dataset.enemyName || cell.textContent.trim();
+    enemyImg.classList.toggle("enlarged", !file);
     enemyImg.onload = () => {
       if (current !== cell) return;
       enemyPreview.hidden = false;
       placeBeside(enemyPreview, cell, 210, 230);
     };
-    enemyImg.onerror = () => current === cell && hide();
-    enemyImg.src = `img/monsters/anim/${file}`;
+    // A missing animation file falls back to the enlarged picture; a missing picture means no popup.
+    enemyImg.onerror = () => {
+      if (current !== cell) return;
+      if (enemyImg.getAttribute("src") === still) return hide();
+      enemyImg.classList.add("enlarged");
+      enemyImg.src = still;
+    };
+    enemyImg.src = file ? `img/monsters/anim/${file}` : still;
     if (enemyImg.complete && enemyImg.naturalWidth) enemyImg.onload();
   };
 

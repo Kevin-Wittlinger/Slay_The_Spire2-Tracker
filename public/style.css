@@ -1234,6 +1234,12 @@ td.mates-cell {
   max-height: 180px;
   margin: 0 auto 8px;
 }
+/* No animation: the 96px table picture, drawn bigger. */
+.enemy-preview img.enlarged {
+  width: 160px;
+  height: auto;
+  object-fit: contain; /* a tall picture keeps its shape when max-height cuts it */
+}
 .relic-preview-head {
   display: flex;
   align-items: center;
