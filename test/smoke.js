@@ -1417,6 +1417,11 @@ async function main() {
     const carol = cookieOf(await register("carol"));
     const importAs = (cookie, runs) => dispatch(acc, "/api/import", "POST", runs, undefined, cookie);
     await importAs(bob, [makeRun({ seed: "BOB_ONLY" }), makeRun({ seed: "SHARED" })]);
+    // A profile with no runs yet isn't offered in the player search.
+    const searchNames = async (q) =>
+      JSON.parse((await dispatch(acc, `/api/profiles?q=${q}`)).body).map((p) => p.username);
+    assert.deepStrictEqual(await searchNames("carol"), []);
+    assert.deepStrictEqual(await searchNames(""), ["bob"]);
     // Carol can't add bob's run by importing it; a run shared from before that rule is linked directly.
     assert.strictEqual(JSON.parse((await importAs(carol, [makeRun({ seed: "SHARED" })])).body).duplicate, 1);
     await accDb.execute(
