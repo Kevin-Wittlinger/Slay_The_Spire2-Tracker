@@ -486,12 +486,14 @@ function setupCardPreview() {
     placeBeside(relicPreview, cell, 280, 120);
   };
 
-  // The Ancient icon after an Ancient's relic: the same small popup, with the Ancient's name.
+  // The Ancient icon after an Ancient's relic, and the character icon after a card's name: the same
+  // small popup, with the name.
   const showAncient = (icon) => {
-    relicImg.hidden = false;
-    relicImg.src = icon.getAttribute("src");
-    relicName.textContent = icon.dataset.ancient;
-    relicRarity.textContent = "Ancient";
+    const picture = icon.matches("img") ? icon : icon.querySelector("img");
+    relicImg.hidden = !picture;
+    if (picture) relicImg.src = picture.getAttribute("src");
+    relicName.textContent = icon.dataset.ancient || icon.dataset.color;
+    relicRarity.textContent = icon.dataset.ancient ? "Ancient" : icon.dataset.color === "Colorless" ? "Any character" : "Character card";
     relicText.hidden = true;
     relicPreview.classList.add("name-only");
     relicPreview.hidden = false;
@@ -499,7 +501,7 @@ function setupCardPreview() {
   };
 
   document.addEventListener("mouseover", (event) => {
-    const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient]") : null;
+    const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient], [data-color]") : null;
     if (ancient) {
       if (ancient === current) return;
       hide();
@@ -1030,7 +1032,6 @@ const CELL_RENDERERS = {
   played_as: characterListCell,
   area: areaCell,
   cards: cardGroupCell,
-  color: cardColorCell,
   vs_alone: signedPctCell,
   upgrade_gain: signedPctCell,
   // How often the card ended upgraded: a share, not good or bad, so plain text without the coloured bar.
@@ -1055,11 +1056,12 @@ function cardGroupCell(value) {
   );
 }
 
-// A card's colour (card tables' Color column): the character's head icon (img/heads/), named on hover.
-// Colorless cards, which belong to no character, get a plain grey dot.
+// A card's colour, after its name in card tables: the character's head icon (img/heads/), named on
+// hover. Colorless cards, which belong to no character, get a plain grey dot.
 function cardColorCell(value) {
   if (typeof value !== "string" || !/^[A-Za-z]+$/.test(value)) return null;
-  const wrap = el("span", { class: "card-color", title: value, "aria-label": value, role: "img" });
+  // data-color: hovering it shows the name in a small popup (setupCardPreview), like the Ancient icons.
+  const wrap = el("span", { class: "card-color", "data-color": value, "aria-label": value, role: "img" });
   if (value === "Colorless") {
     wrap.append(el("span", { class: "colorless-dot" }));
     return wrap;
@@ -1132,7 +1134,12 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   const cols = Object.keys(rows[0]).filter((col) => col !== "run_id");
   const hasRunPage = "run_id" in rows[0];
   // options.filterOnly: columns not shown in the table that keep their dropdown filter (and search).
-  const hiddenCols = new Set((options.filterOnly || []).map((col) => cols.indexOf(col)).filter((i) => i >= 0));
+  // A card's colour is never a column of its own: its character's icon goes after the card's name.
+  const colorIcon = cols.includes("card") && cols.includes("color");
+  const filterOnly = [...(options.filterOnly || []), ...(colorIcon ? ["color"] : [])];
+  const hiddenCols = new Set(filterOnly.map((col) => cols.indexOf(col)).filter((i) => i >= 0));
+  const cardIndex = cols.indexOf("card");
+  const colorIndex = cols.indexOf("color");
   // Card and relic tables can pick rows to compare side by side (see renderCompare).
   const compareKind =
     options.compare !== false && COMPARE_TABS[tab] && cols.includes(COMPARE_TABS[tab]) ? COMPARE_TABS[tab] : null;
@@ -1172,7 +1179,15 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   });
   const rowElement = (row) => {
     if (row.tr) return row.tr;
-    row.tr = el("tr", {}, ...row.cells.flatMap((value, i) => (hiddenCols.has(i) ? [] : [buildCell(row, cols[i], value)])));
+    row.tr = el("tr", {}, ...row.cells.flatMap((value, i) => {
+      if (hiddenCols.has(i)) return [];
+      const td = buildCell(row, cols[i], value);
+      if (colorIcon && i === cardIndex) {
+        const icon = cardColorCell(row.cells[colorIndex]);
+        if (icon) (td.querySelector(".icon-cell") || td).append(icon);
+      }
+      return [td];
+    }));
     if (row.runId) {
       row.tr.classList.add("run-row");
       row.tr.append(

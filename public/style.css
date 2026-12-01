@@ -1110,23 +1110,24 @@ td.mates-cell {
 [data-event].no-info {
   cursor: help;
 }
-/* A card's colour as its character's head (Color column); Colorless is a grey dot. */
+/* A card's colour as its character's head, after the card's name; Colorless is a grey dot. */
 .card-color {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   vertical-align: middle;
 }
 .card-color img {
-  max-width: 30px;
-  max-height: 30px;
+  max-width: 26px;
+  max-height: 26px;
   object-fit: contain;
 }
 .colorless-dot {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #9aa0aa;
   box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25);
