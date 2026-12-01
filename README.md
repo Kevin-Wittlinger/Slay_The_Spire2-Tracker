@@ -82,7 +82,8 @@ Character, ascension, **patch** (the game build a run was played on) and minimum
 
 The **area** filter (Overgrowth, Underdocks, Hive, Glory) keeps runs that entered that area. Overgrowth and
 Underdocks are the two alternatives for act 1. Enemy, boss and event tabs only count rooms fought inside that area.
-The art at the sides of the page switches to the chosen area's backdrop (Glory when no area is picked).
+The art at the sides of the page switches to the chosen area's backdrop. With no area picked it shows Glory's
+backdrop, so picking Glory shows the art of its Shrine of the Warlord event instead.
 
 The **Relic WR** tab has a source dropdown: Neow, all Ancients, one Ancient, or **No Neow or Ancients** for every
 other relic. An Ancient only counts the relic picked from it; random relics that relic hands out (Neow's Bones,

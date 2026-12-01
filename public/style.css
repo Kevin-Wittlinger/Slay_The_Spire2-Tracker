@@ -44,6 +44,10 @@ body[data-area="UNDERDOCKS"] {
 body[data-area="HIVE"] {
   --backdrop: url("img/backgrounds/hive.webp");
 }
+/* Glory's own backdrop is the default, so picking Glory shows a Glory-only event instead (Shrine of the Warlord). */
+body[data-area="GLORY"] {
+  --backdrop: url("img/backgrounds/glory-shrine.webp");
+}
 body::before {
   content: "";
   position: fixed;
