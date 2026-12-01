@@ -1030,6 +1030,7 @@ const CELL_RENDERERS = {
   played_as: characterListCell,
   area: areaCell,
   cards: cardGroupCell,
+  color: cardColorCell,
   vs_alone: signedPctCell,
   upgrade_gain: signedPctCell,
   // How often the card ended upgraded: a share, not good or bad, so plain text without the coloured bar.
@@ -1052,6 +1053,22 @@ function cardGroupCell(value) {
     { class: "card-group" },
     ...cards.flatMap((card, i) => [i ? el("span", { class: "card-group-plus", text: "+" }) : null, cardCell(card) || el("span", { text: pretty(card) })]),
   );
+}
+
+// A card's colour (card tables' Color column): the character's head icon (img/heads/), named on hover.
+// Colorless cards, which belong to no character, get a plain grey dot.
+function cardColorCell(value) {
+  if (typeof value !== "string" || !/^[A-Za-z]+$/.test(value)) return null;
+  const wrap = el("span", { class: "card-color", title: value, "aria-label": value, role: "img" });
+  if (value === "Colorless") {
+    wrap.append(el("span", { class: "colorless-dot" }));
+    return wrap;
+  }
+  const img = el("img", { src: `img/heads/${value.toLowerCase()}.png`, alt: "", loading: "lazy" });
+  // No icon for a new character yet: its name instead.
+  img.addEventListener("error", () => img.replaceWith(document.createTextNode(value)), { once: true });
+  wrap.append(img);
+  return wrap;
 }
 
 // A difference in percentage points: "+12.5" in green, "-8" in red.
@@ -1114,6 +1131,8 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   // run_id isn't shown: a row that has one gets a Details button that opens the run page (run.js).
   const cols = Object.keys(rows[0]).filter((col) => col !== "run_id");
   const hasRunPage = "run_id" in rows[0];
+  // options.filterOnly: columns not shown in the table that keep their dropdown filter (and search).
+  const hiddenCols = new Set((options.filterOnly || []).map((col) => cols.indexOf(col)).filter((i) => i >= 0));
   // Card and relic tables can pick rows to compare side by side (see renderCompare).
   const compareKind =
     options.compare !== false && COMPARE_TABS[tab] && cols.includes(COMPARE_TABS[tab]) ? COMPARE_TABS[tab] : null;
@@ -1153,7 +1172,7 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   });
   const rowElement = (row) => {
     if (row.tr) return row.tr;
-    row.tr = el("tr", {}, ...row.cells.map((value, i) => buildCell(row, cols[i], value)));
+    row.tr = el("tr", {}, ...row.cells.flatMap((value, i) => (hiddenCols.has(i) ? [] : [buildCell(row, cols[i], value)])));
     if (row.runId) {
       row.tr.classList.add("run-row");
       row.tr.append(
@@ -1251,7 +1270,7 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
       visible.sort((a, b) => compareKeys(a.keys[defaultCol], b.keys[defaultCol]));
     }
     headerCells.forEach((th, i) => {
-      th.setAttribute("aria-sort", i === sortCol ? (ascending ? "ascending" : "descending") : "none");
+      th?.setAttribute("aria-sort", i === sortCol ? (ascending ? "ascending" : "descending") : "none");
     });
     // Big tables (Card WR has hundreds of rows, each with pictures) show their first rows at once and
     // add the rest just after, so the table appears without waiting for every row to be built.
@@ -1290,6 +1309,12 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
   const headRow = el("tr");
   const filteredCols = new Set(); // columns that got a dropdown
   cols.forEach((col, i) => {
+    if (hiddenCols.has(i)) {
+      headerCells.push(null); // no header (keeps the indexes lined up); the dropdown below still comes
+    } else addHeader(col, i);
+    addFilter(col, i);
+  });
+  function addHeader(col, i) {
     const th = el("th", { scope: "col", tabindex: "0", text: columnLabel(col) });
     // A column that needs explaining gets it on hover.
     if (COLUMN_HINTS[col]) th.title = COLUMN_HINTS[col];
@@ -1316,7 +1341,8 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     });
     headerCells.push(th);
     headRow.append(th);
-
+  }
+  function addFilter(col, i) {
     if (!FILTERABLE.has(col)) return;
     let values;
     {
@@ -1342,7 +1368,7 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     });
     filteredCols.add(i);
     toolbar.append(select);
-  });
+  }
   if (hasRunPage) headRow.append(el("th", { scope: "col", class: "no-sort" }, el("span", { class: "visually-hidden", text: "Run page" })));
   if (comparing) headRow.prepend(el("th", { scope: "col", class: "no-sort compare-cell" }, el("span", { class: "visually-hidden", text: "Compare" })));
   toolbar.append(count);
@@ -1420,7 +1446,8 @@ function renderUpgrades(rows, host) {
   const mid = gains.length >> 1;
   const typical = gains.length ? (gains.length % 2 ? gains[mid] : Math.round(((gains[mid - 1] + gains[mid]) / 2) * 10) / 10) : null;
   const body = el("div");
-  renderTable(rows, body, "upgrades");
+  // Rarity stays as a dropdown filter only; the table has enough columns.
+  renderTable(rows, body, "upgrades", { filterOnly: ["rarity"] });
   swapView(
     host,
     el(
