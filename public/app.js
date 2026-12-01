@@ -486,14 +486,12 @@ function setupCardPreview() {
     placeBeside(relicPreview, cell, 280, 120);
   };
 
-  // The Ancient icon after an Ancient's relic, and the character icon after a card's name: the same
-  // small popup, with the name.
+  // The Ancient icon after an Ancient's relic: the same small popup, with the Ancient's name.
   const showAncient = (icon) => {
-    const picture = icon.matches("img") ? icon : icon.querySelector("img");
-    relicImg.hidden = !picture;
-    if (picture) relicImg.src = picture.getAttribute("src");
-    relicName.textContent = icon.dataset.ancient || icon.dataset.color;
-    relicRarity.textContent = icon.dataset.ancient ? "Ancient" : icon.dataset.color === "Colorless" ? "Any character" : "Character card";
+    relicImg.hidden = false;
+    relicImg.src = icon.getAttribute("src");
+    relicName.textContent = icon.dataset.ancient;
+    relicRarity.textContent = "Ancient";
     relicText.hidden = true;
     relicPreview.classList.add("name-only");
     relicPreview.hidden = false;
@@ -501,7 +499,7 @@ function setupCardPreview() {
   };
 
   document.addEventListener("mouseover", (event) => {
-    const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient], [data-color]") : null;
+    const ancient = event.target instanceof Element ? event.target.closest("img[data-ancient]") : null;
     if (ancient) {
       if (ancient === current) return;
       hide();
@@ -1056,12 +1054,11 @@ function cardGroupCell(value) {
   );
 }
 
-// A card's colour, after its name in card tables: the character's head icon (img/heads/), named on
-// hover. Colorless cards, which belong to no character, get a plain grey dot.
+// A card's colour, after its name in card tables: the character's head icon (img/heads/). Colorless
+// cards, which belong to no character, get a plain grey dot.
 function cardColorCell(value) {
   if (typeof value !== "string" || !/^[A-Za-z]+$/.test(value)) return null;
-  // data-color: hovering it shows the name in a small popup (setupCardPreview), like the Ancient icons.
-  const wrap = el("span", { class: "card-color", "data-color": value, "aria-label": value, role: "img" });
+  const wrap = el("span", { class: "card-color", "aria-label": value, role: "img" });
   if (value === "Colorless") {
     wrap.append(el("span", { class: "colorless-dot" }));
     return wrap;
