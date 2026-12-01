@@ -360,7 +360,7 @@ const TABS = {
   recent_runs: {
     title: "Recent Runs",
     sql: `
-      SELECT datetime(r.start_time, 'unixepoch', 'localtime') AS started,
+      SELECT date(r.start_time, 'unixepoch', 'localtime') AS started, -- the day only, no time
              -- "id:name,id:name" for every profile that imported this run
              (SELECT group_concat(p.profile_id || ':' || p.username, ',')
               FROM profile_runs pr JOIN profiles p ON p.profile_id = pr.profile_id
