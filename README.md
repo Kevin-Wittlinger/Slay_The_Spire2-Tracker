@@ -84,7 +84,8 @@ The **area** filter (Overgrowth, Underdocks, Hive, Glory) keeps runs that entere
 Underdocks are the two alternatives for act 1. Enemy, boss and event tabs only count rooms fought inside that area.
 
 The **Relic WR** tab has a source dropdown: Neow, all Ancients, one Ancient, or **No Neow or Ancients** for every
-other relic.
+other relic. An Ancient only counts the relic picked from it; random relics that relic hands out (Neow's Bones,
+Small Capsule, Toy Box...) count as other relics. A relic an Ancient offers shows that Ancient's icon after its name.
 
 On the Enemies tab, a **Weak** encounter is from the easier pool of regular fights met early in an act;
 **Normal** is the harder pool met later.

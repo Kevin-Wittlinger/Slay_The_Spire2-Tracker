@@ -5,7 +5,9 @@
 // The wiki keeps every relic in a public "Relics" Cargo table. This asks it for the Slay the Spire 2
 // rows, turns the wiki markup in each description into plain text, and writes one entry per relic:
 //   "RELIC.BURNING_BLOOD": ["Starter", "At the end of combat, heal 6 HP."]
-// The page shows that text in the relic popup (public/app.js). Run it after a game patch adds or
+//   "RELIC.NEOWS_BONES": ["Ancient", "Upon pickup, ...", "Neow"]   (third: the Ancient that offers it)
+// The page shows that text in the relic popup (public/app.js), and the Ancient's map icon beside the
+// relic's name. Run it after a game patch adds or
 // changes relics, then commit the file. It only reads from the wiki, never writes to it.
 //
 // Descriptions come from wiki editors, so the page only ever shows them as plain text (never as HTML).
@@ -29,7 +31,7 @@ async function fetchRows() {
     url.search = new URLSearchParams({
       action: "cargoquery",
       tables: "Relics",
-      fields: "Name,Rarity,Description",
+      fields: "Name,Rarity,Description,AncientSource",
       where: "Game='2'",
       limit: String(PAGE),
       offset: String(offset),
@@ -98,9 +100,12 @@ async function main() {
   for (const row of rows) {
     const description = toPlainText(row.Description || "");
     if (!row.Name || !description) continue;
-    info[relicId(row.Name)] = [row.Rarity || "", description];
+    // "-" (or nothing) when no Ancient offers it. Only a plain name is kept; it picks img/map/<name>.png.
+    const ancient = /^[A-Za-z]+$/.test(row.AncientSource || "") ? row.AncientSource : null;
+    const entry = ancient ? [row.Rarity || "", description, ancient] : [row.Rarity || "", description];
+    info[relicId(row.Name)] = entry;
     // The wiki says "The Abacus" where the game id is RELIC.ABACUS, so both spellings are kept.
-    if (/^The /i.test(row.Name)) info[relicId(row.Name.replace(/^The /i, ""))] ||= [row.Rarity || "", description];
+    if (/^The /i.test(row.Name)) info[relicId(row.Name.replace(/^The /i, ""))] ||= entry;
   }
   const ids = Object.keys(info).sort();
   fs.writeFileSync(OUT, `{\n${ids.map((id) => `${JSON.stringify(id)}:${JSON.stringify(info[id])}`).join(",\n")}\n}\n`);

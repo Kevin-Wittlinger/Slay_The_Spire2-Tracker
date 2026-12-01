@@ -1107,6 +1107,29 @@ td.mates-cell {
 .icon-cell[data-relic] {
   cursor: help;
 }
+/* The Ancient that offers a relic (Neow, Darv...), after the relic's name. */
+.ancient-icon {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.icon-cell.mini .ancient-icon {
+  width: 16px;
+  height: 16px;
+}
+/* Icon-only relics on the run page: a small badge on the relic's corner instead. */
+.run-relics .icon-cell.relic-only {
+  position: relative;
+}
+.run-relics .icon-cell.relic-only .ancient-icon {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+}
 /* Relic hover popup: icon, name, rarity and what the relic does. */
 .relic-preview {
   position: fixed;

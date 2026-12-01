@@ -189,14 +189,31 @@ function relicCell(value) {
   if (!match) return null;
   const cell = iconCell(`img/relics/${match[1].toLowerCase()}.png`, value, "relic");
   cell.dataset.relic = value; // the popup (setupCardPreview) looks the description up by this id
+  // An Ancient's relic also shows that Ancient's map icon (img/map/neow.png...) after its name.
+  loadRelicInfo().then((info) => {
+    const ancient = info[value]?.[2];
+    if (!ancient || !/^[A-Za-z]+$/.test(ancient)) return;
+    const img = el("img", {
+      class: "ancient-icon",
+      src: `img/map/${ancient.toLowerCase()}.png`,
+      alt: ancient,
+      title: `Offered by ${ancient}`,
+      width: 20,
+      height: 20,
+      loading: "lazy",
+    });
+    img.addEventListener("error", () => img.remove(), { once: true });
+    cell.append(img);
+  });
   return cell;
 }
 
-// Relic rarity and description text, from the wiki (public/relic-info.json, rebuilt with
-// `npm run update:relics`): { "RELIC.BURNING_BLOOD": ["Starter", "At the end of combat, heal 6 HP."] }.
+// Relic rarity, description text and the Ancient that offers it, from the wiki (public/relic-info.json,
+// rebuilt with `npm run update:relics`): { "RELIC.BURNING_BLOOD": ["Starter", "At the end of combat, heal 6 HP."],
+// "RELIC.NEOWS_BONES": ["Ancient", "Upon pickup, ...", "Neow"] }.
 let relicInfo = null;
 function loadRelicInfo() {
-  relicInfo ||= fetch("relic-info.json?v=1")
+  relicInfo ||= fetch("relic-info.json?v=2")
     .then((res) => (res.ok ? res.json() : {}))
     .catch(() => ({}));
   return relicInfo;

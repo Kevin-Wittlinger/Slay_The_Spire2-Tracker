@@ -575,6 +575,59 @@ async function main() {
     (await apiRelics("?source=NEOW")) + (await apiRelics("?source=ANCIENT")) + (await apiRelics("?source=NOT_ANCIENT")),
     9,
   );
+  // An Ancient only counts the relic picked there. Relics that relic hands out on the same floor
+  // (Neow's Bones' two random relics, Toy Box's...) are FROM_RELIC, under "No Neow or Ancients".
+  {
+    const giftRun = relicRun("R2");
+    giftRun.map_point_history[0][0].player_stats = [{
+      ancient_choice: [{ TextKey: "LAVA_ROCK", was_chosen: false }, { TextKey: "NEOWS_BONES", was_chosen: true }],
+      event_choices: [{ title: { key: "NEOWS_BONES.title" } }],
+    }];
+    // An older file without ancient_choice: the event choice says which relic was picked.
+    giftRun.map_point_history[1][0].player_stats = [{ event_choices: [{ title: { key: "TOY_BOX.title" } }] }];
+    giftRun.players[0].relics = [
+      { id: "RELIC.DIVINE_RIGHT", floor_added_to_deck: 1 },
+      { id: "RELIC.NEOWS_BONES", floor_added_to_deck: 1 },
+      { id: "RELIC.LAVA_ROCK", floor_added_to_deck: 1 }, // offered but not picked; came from the Bones
+      { id: "RELIC.WHETSTONE", floor_added_to_deck: 1 },
+      { id: "RELIC.TOY_BOX", floor_added_to_deck: 4 },
+      { id: "RELIC.VAJRA", floor_added_to_deck: 4 },
+      { id: "RELIC.FROM_VAKUU", floor_added_to_deck: 9 }, // no choice recorded: kept as the Ancient's
+    ];
+    const giftDb = await openDb(":memory:");
+    await giftDb.execute("INSERT INTO profiles (username, password_salt, password_hash, created_at) VALUES ('g', 's', 'h', 0)");
+    await createImporter(giftDb).importRun(giftRun, 1);
+    const giftOrigins = async () =>
+      Object.fromEntries((await giftDb.execute("SELECT relic_id, origin FROM run_relics")).rows.map((r) => [r.relic_id, r.origin]));
+    const expectedGifts = {
+      "RELIC.DIVINE_RIGHT": "STARTING",
+      "RELIC.NEOWS_BONES": "NEOW",
+      "RELIC.LAVA_ROCK": "FROM_RELIC",
+      "RELIC.WHETSTONE": "FROM_RELIC",
+      "RELIC.TOY_BOX": "ANCIENT_TANX",
+      "RELIC.VAJRA": "FROM_RELIC",
+      "RELIC.FROM_VAKUU": "ANCIENT_VAKUU",
+    };
+    assert.deepStrictEqual(await giftOrigins(), expectedGifts);
+    const giftNames = async (source) => (await runQuery(giftDb, "relic_win_rate", { source })).map((r) => r.relic).sort();
+    assert.deepStrictEqual(await giftNames("NEOW"), ["RELIC.NEOWS_BONES"]);
+    assert.deepStrictEqual(await giftNames("NOT_ANCIENT"), ["RELIC.LAVA_ROCK", "RELIC.VAJRA", "RELIC.WHETSTONE"]);
+    // Rows stored before this rule (every relic on the floor marked as the Ancient's) are fixed by migration 8.
+    const { markAncientExtras } = require("../lib/relics");
+    await giftDb.execute("UPDATE run_relics SET origin = CASE floor_added WHEN 1 THEN 'NEOW' WHEN 4 THEN 'ANCIENT_TANX' ELSE origin END WHERE origin <> 'STARTING'");
+    assert.strictEqual(await markAncientExtras(giftDb), 3);
+    assert.deepStrictEqual(await giftOrigins(), expectedGifts);
+    await giftDb.close();
+  }
+  // Every Ancient named in relic-info.json has its map icon (the icon after an Ancient relic's name).
+  {
+    const relicData = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "public", "relic-info.json"), "utf8"));
+    const ancients = new Set(Object.values(relicData).map((entry) => entry[2]).filter(Boolean));
+    for (const name of ancients) {
+      assert.match(name, /^[A-Za-z]+$/);
+      assert.ok(require("fs").existsSync(require("path").join(__dirname, "..", "public", "img", "map", `${name.toLowerCase()}.png`)), `map icon for ${name}`);
+    }
+  }
   assert.ok((await apiRelics("?source=NOT_ANCIENT")) >= 5);
   await relicDb.close();
 
