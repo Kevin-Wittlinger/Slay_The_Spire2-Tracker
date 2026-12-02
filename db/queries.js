@@ -53,6 +53,11 @@ const sqlId = (id) => {
   if (!/^[A-Z0-9_]+$/.test(id)) throw new Error(`Bad game data id: ${id}`);
   return id;
 };
+// Curse cards ('CARD.CLUMSY', ...), left out of the Tier List: a curse is forced on you, not picked.
+const CURSE_LIST = Object.keys(CARD_INFO)
+  .filter((id) => CARD_INFO[id][0] === "Curse")
+  .map((id) => `'CARD.${sqlId(id.replace(/^CARD\./, ""))}'`)
+  .join(", ");
 // Characters in game-data.js order; ones the site doesn't know yet come last.
 const CHARACTER_ORDER = `CASE
 ${GAME_DATA.characters.map((c, i) => `  WHEN r.character LIKE '%${sqlId(c.id)}' THEN ${i + 1}`).join("\n")}
@@ -417,7 +422,7 @@ const TABS = {
   },
 
   // Cards and relics in tiers S to F (lib/tiers.js). Counted like Card WR and Relic WR (a run once per
-  // card or relic, starting deck and starting relics left out). Every filter applies; Min sample hides
+  // card or relic, starting deck, starting relics and curses left out). Every filter applies; Min sample hides
   // rarer ones.
   tier_list: {
     title: "Tier List",
@@ -430,7 +435,7 @@ const TABS = {
       FROM (
         SELECT DISTINCT c.run_id, c.card_id AS card, k.win
         FROM run_cards c JOIN kept k ON k.run_id = c.run_id
-        WHERE c.floor_added > 1
+        WHERE c.floor_added > 1 AND c.card_id NOT IN (${CURSE_LIST})
       )
       GROUP BY card
       HAVING COUNT(*) >= @min

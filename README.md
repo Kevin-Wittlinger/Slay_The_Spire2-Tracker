@@ -79,7 +79,8 @@ least 5 runs to rank (or the Min sample, if higher), so a single lucky run can't
 ## Tier List
 
 The **Tier List** tab sorts cards and relics into tiers from **S** to **F** by how often the runs that ended with
-them were won, compared with the average card or relic. Every filter applies, so picking a character, ascension,
+them were won, compared with the average card or relic. Curses are left out, since they're forced on you rather
+than picked. Every filter applies, so picking a character, ascension,
 area or patch gives that tier list. A card or relic seen in only a few runs is pulled toward the middle, so one
 lucky win can't reach S; raise Min sample to hide rare ones. Hover a picture to see the card or relic, and its
 win rate and number of runs.
