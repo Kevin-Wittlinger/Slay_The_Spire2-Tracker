@@ -1998,3 +1998,87 @@ button.primary,
   color: #2a1a04;
   border-color: #f3cd6a;
 }
+
+/* ---------- tier list ----------
+   One board for cards and one for relics: a coloured tier letter, then that tier's pictures, best first. */
+.tier-board {
+  margin-bottom: 26px;
+}
+.tier-base {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+  text-shadow: none;
+}
+.tier-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 72px;
+  border: 2px solid var(--gold-trim);
+  border-top-width: 0;
+  background: linear-gradient(180deg, #232a3a, #1a1f2b);
+}
+.tier-row:first-of-type {
+  border-top-width: 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.tier-row:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.tier-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  font-size: 32px;
+  font-weight: 700;
+  color: #fff4d6;
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+  border-right: 2px solid var(--gold-trim);
+}
+.tier-S { background: #b8402f; }
+.tier-A { background: #c46f2a; }
+.tier-B { background: #b99a2c; }
+.tier-C { background: #6f8a3a; }
+.tier-D { background: #3d7a6a; }
+.tier-F { background: #3b5a8c; }
+.tier-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+}
+.tier-item {
+  flex-direction: column;
+  gap: 2px;
+  width: 52px;
+  padding: 3px 2px;
+  border-radius: 4px;
+  text-align: center;
+}
+.tier-item:hover {
+  background: #2c3446;
+}
+.tier-item img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.tier-wr {
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.1;
+}
+.tier-name {
+  font-size: 10px;
+  line-height: 1.15;
+  white-space: normal;
+  word-break: break-word;
+}
+.tier-empty {
+  align-self: center;
+  color: var(--dim);
+  padding: 0 6px;
+}

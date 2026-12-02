@@ -76,6 +76,14 @@ character in both charts, and clicking a character in the legend hides or shows 
 Below them, two bar charts show the **top 5 cards** and **top 5 relics** by win rate. A card or relic must be in at
 least 5 runs to rank (or the Min sample, if higher), so a single lucky run can't top the list.
 
+## Tier List
+
+The **Tier List** tab sorts cards and relics into tiers from **S** to **F** by how often the runs that ended with
+them were won, compared with the average card or relic. Every filter applies, so picking a character, ascension,
+area or patch gives that tier list. A card or relic seen in only a few runs is pulled toward the middle, so one
+lucky win can't reach S; raise Min sample to hide rare ones. Hover a picture to see the card or relic, and its
+win rate and number of runs.
+
 ## Filters
 
 Character, ascension, **patch** (the game build a run was played on) and minimum sample filter every tab.

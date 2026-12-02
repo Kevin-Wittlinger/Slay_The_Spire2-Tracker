@@ -1560,6 +1560,82 @@ function renderUpgrades(rows, host) {
   );
 }
 
+// ---------- tier list ----------
+// Cards and relics in tiers S to F (lib/tiers.js rates them). Each is a picture with its run win rate
+// under it; hovering shows the card or the relic popup like anywhere else, and the tooltip gives the numbers.
+const TIER_ORDER = ["S", "A", "B", "C", "D", "F"];
+
+function tierItem(row) {
+  const name = pretty(row.id);
+  const sign = row.score > 0 ? "+" : "";
+  const title = `${name}: won ${row.win_pct}% of ${row.runs} runs (${sign}${row.score} vs the average ${row.kind})`;
+  const match = String(row.id).match(/^(CARD|RELIC)\.([A-Z0-9_]+)$/);
+  const folder = row.kind === "card" ? "cards" : "relics";
+  const cls = row.kind === "card" ? "cell-icon card-thumb" : "cell-icon";
+  const img = match ? el("img", { class: cls, src: `img/${folder}/${match[2].toLowerCase()}.png`, alt: name, loading: "lazy" }) : null;
+  const item = el(
+    "span",
+    { class: `icon-cell tier-item tier-${row.kind}`, title },
+    img,
+    el("span", { class: "tier-wr", text: `${row.win_pct}%` }),
+  );
+  // No picture: the name instead, so nothing goes missing from the list.
+  const noPicture = () => item.prepend(el("span", { class: "tier-name", text: name }));
+  if (img) img.addEventListener("error", () => (img.remove(), noPicture()), { once: true });
+  else noPicture();
+  if (row.kind === "relic") item.dataset.relic = row.id; // the relic popup (setupCardPreview)
+  return item;
+}
+
+function tierBoard(rows, kind, heading) {
+  const own = rows.filter((row) => row.kind === kind);
+  const section = el("section", { class: "tier-board", "aria-label": heading });
+  section.append(
+    el(
+      "h3",
+      { class: "stacked-title" },
+      heading,
+      own.length ? el("span", { class: "tier-base", text: ` · the average ${kind} was in a winning run ${own[0].base_win_pct}% of the time` }) : null,
+    ),
+  );
+  if (!own.length) {
+    section.append(el("p", { class: "hint", text: `No ${kind}s match these filters.` }));
+    return section;
+  }
+  for (const tier of TIER_ORDER) {
+    const inTier = own.filter((row) => row.tier === tier);
+    section.append(
+      el(
+        "div",
+        { class: "tier-row" },
+        el("div", { class: `tier-label tier-${tier}`, text: tier }),
+        el("div", { class: "tier-items" }, ...(inTier.length ? inTier.map(tierItem) : [el("span", { class: "tier-empty", text: "-" })])),
+      ),
+    );
+  }
+  return section;
+}
+
+function renderTiers(rows, host) {
+  if (!rows.length) return swapView(host, el("div", { class: "empty", text: emptyMessage() }));
+  swapView(
+    host,
+    el(
+      "p",
+      { class: "synergy-explain" },
+      el("strong", { text: "Tier list: " }),
+      "cards and relics ranked by how often the runs that ended with them were won, compared with the average card or relic. ",
+      "Every filter applies, so pick a character to see their own tier list. ",
+      el("span", {
+        class: "dim",
+        text: "A few runs only move an entry a little toward S or F; raise Min sample to hide rare ones. The percentage under each is its run win rate.",
+      }),
+    ),
+    tierBoard(rows, "card", "Cards"),
+    tierBoard(rows, "relic", "Relics"),
+  );
+}
+
 // ---------- events ----------
 // Each event with the run win rate of runs that met it, opening to show every choice made there and
 // the run win rate after it. The server sends one row per event + choice (db/queries.js "choices").
@@ -2017,6 +2093,7 @@ async function renderView(loadId) {
     else if (events) renderEvents(rows, host, enchantRows || [], eventData || {});
     else if (tab?.kind === "synergies") renderSynergies(rows, host);
     else if (tab?.kind === "upgrades") renderUpgrades(shown, host);
+    else if (tab?.kind === "tiers") renderTiers(rows, host);
     else if (below.length) {
       // Each table in its own section, with its heading, swapped in together. Card tables get their
       // colour and rarity columns like any other. The Compare tool goes on the first table of its kind

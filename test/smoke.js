@@ -806,6 +806,31 @@ async function main() {
     await upDb.close();
   }
 
+  // Tier List (lib/tiers.js): measured against the average card / relic, small samples pulled to the middle.
+  {
+    const { tierList, tierFor } = require("../lib/tiers");
+    const tiers = tierList([
+      { kind: "card", id: "CARD.STEADY", runs: 40, wins: 36 }, // 90% over 40 runs
+      { kind: "card", id: "CARD.LUCKY", runs: 1, wins: 1 }, // 100% once
+      { kind: "card", id: "CARD.BAD", runs: 40, wins: 4 },
+      { kind: "card", id: "CARD.MID", runs: 19, wins: 9 },
+      { kind: "relic", id: "RELIC.ONLY", runs: 5, wins: 5 },
+    ]);
+    const byId = Object.fromEntries(tiers.map((t) => [t.id, t]));
+    // Card baseline: 50 wins of 100 card-runs.
+    assert.strictEqual(byId["CARD.STEADY"].base_win_pct, 50);
+    assert.strictEqual(byId["CARD.STEADY"].tier, "S");
+    assert.ok(["B", "C"].includes(byId["CARD.LUCKY"].tier), "one lucky run doesn't make S");
+    assert.strictEqual(byId["CARD.BAD"].tier, "F");
+    assert.strictEqual(byId["CARD.MID"].tier, "C");
+    // The only relic is the relic average, so it sits in the middle.
+    assert.strictEqual(byId["RELIC.ONLY"].score, 0);
+    assert.strictEqual(byId["RELIC.ONLY"].tier, "C");
+    assert.deepStrictEqual(tiers.map((t) => t.id).slice(0, 1), ["CARD.STEADY"]);
+    assert.deepStrictEqual([15, 8, 3, 0, -5, -9].map(tierFor), ["S", "A", "B", "C", "D", "F"]);
+    assert.deepStrictEqual(tierList([]), []);
+  }
+
   // Card Synergies (lib/synergies.js): groups of picked cards that shared a final deck.
   {
     const { cardSynergies, wilson } = require("../lib/synergies");

@@ -44,6 +44,7 @@ const { STARTING_RELIC_LIST } = require("../lib/relics");
 const { GAME_DATA } = require("../public/game-data");
 const { cardSynergies } = require("../lib/synergies");
 const { upgradeGains } = require("../lib/upgrades");
+const { tierList } = require("../lib/tiers");
 // Card rarity and colour from the wiki (Card Synergies leaves curses and status cards out).
 const CARD_INFO = require("../public/card-info.json");
 
@@ -413,6 +414,36 @@ const TABS = {
       GROUP BY t.player_id
       HAVING runs >= @min
       ORDER BY runs DESC, win_pct DESC`,
+  },
+
+  // Cards and relics in tiers S to F (lib/tiers.js). Counted like Card WR and Relic WR (a run once per
+  // card or relic, starting deck and starting relics left out). Every filter applies; Min sample hides
+  // rarer ones.
+  tier_list: {
+    title: "Tier List",
+    kind: "tiers",
+    sql: `
+      WITH kept AS (
+        SELECT r.run_id, r.win FROM runs r WHERE ${BASE}
+      )
+      SELECT 'card' AS kind, card AS id, COUNT(*) AS runs, SUM(win) AS wins
+      FROM (
+        SELECT DISTINCT c.run_id, c.card_id AS card, k.win
+        FROM run_cards c JOIN kept k ON k.run_id = c.run_id
+        WHERE c.floor_added > 1
+      )
+      GROUP BY card
+      HAVING COUNT(*) >= @min
+      UNION ALL
+      SELECT 'relic', relic, COUNT(*), SUM(win)
+      FROM (
+        SELECT DISTINCT x.run_id, x.relic_id AS relic, k.win
+        FROM run_relics x JOIN kept k ON k.run_id = x.run_id
+        WHERE x.relic_id NOT IN (${STARTING_RELIC_LIST})
+      )
+      GROUP BY relic
+      HAVING COUNT(*) >= @min`,
+    post: (rows) => tierList(rows),
   },
 
   trends: {
