@@ -1193,6 +1193,13 @@ td.mates-cell {
   height: 26px;
   vertical-align: middle;
 }
+/* Recent Runs: the character as just its head icon. */
+.char-head {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
 .card-color img {
   max-width: 26px;
   max-height: 26px;

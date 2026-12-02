@@ -1127,6 +1127,18 @@ function cardColorCell(value) {
   return wrap;
 }
 
+// A character as just its head icon (img/heads/), the name in the tooltip. Null without an icon, so the
+// usual name banner is used instead.
+function characterHead(value) {
+  if (typeof value !== "string") return null;
+  const slug = characterSlug(value);
+  if (!CHARACTER_ORDER.includes(slug)) return null;
+  const name = pretty(value);
+  const img = el("img", { class: "char-head", src: `img/heads/${slug}.png`, alt: name, title: name, width: 30, height: 30, loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(characterLogo(value) || document.createTextNode(name)), { once: true });
+  return img;
+}
+
 // A difference in percentage points: "+12.5" in green, "-8" in red.
 function signedPctCell(value) {
   if (typeof value !== "number") return null;
@@ -1139,8 +1151,19 @@ const TEAMMATE_COLUMNS = ["teammates", "teammate"];
 const ENEMY_NOTE =
   "Weak = the easier pool of regular fights, met early in an act. Normal = the harder pool, met later.";
 
-function buildCell(row, col, value) {
+// Tables whose Character column shows just the head icon (name on hover), to leave room for the rest.
+const HEAD_ONLY_TABS = new Set(["recent_runs"]);
+
+function buildCell(row, col, value, tab) {
   const td = el("td");
+  if (col === "character" && HEAD_ONLY_TABS.has(tab)) {
+    const head = characterHead(value);
+    if (head) {
+      td.className = "char-cell";
+      td.append(head);
+      return td;
+    }
+  }
   if (col === "player") {
     appendPlayers(row, td);
     return td;
@@ -1235,7 +1258,7 @@ function renderTable(rows, host, tab = state.tab, options = {}) {
     if (row.tr) return row.tr;
     row.tr = el("tr", {}, ...row.cells.flatMap((value, i) => {
       if (hiddenCols.has(i)) return [];
-      const td = buildCell(row, cols[i], value);
+      const td = buildCell(row, cols[i], value, tab);
       if (colorIcon && i === cardIndex) {
         const icon = cardColorCell(row.cells[colorIndex]);
         if (icon) (td.querySelector(".icon-cell") || td).append(icon);
