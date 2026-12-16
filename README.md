@@ -43,6 +43,9 @@ losing it:
 | **Rotating Streak** | Win on ascension 10 with every character in a row, each one once. Any loss or lower-ascension run in between restarts the streak, and so does a second win with a character already in it (the streak then carries on from just after that character's earlier win). |
 | **Speedrunner**     | Win a run in under 20 minutes, on any ascension.                                      |
 
+Characters that are only on the game's beta branch (currently the Fool) aren't required, and runs with them don't
+count towards or break the A10 badges.
+
 If a requirement grows later (for example when a new character is added), players keep the badges they earned,
 marked **Outdated** with a note saying what changed, until they earn them again.
 

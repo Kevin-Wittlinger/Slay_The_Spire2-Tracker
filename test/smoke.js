@@ -1232,7 +1232,7 @@ async function main() {
     assert.deepStrictEqual(body.badges.map((b) => b.name), ["All A10", "Rotating Streak", "Speedrunner"]);
     assert.deepStrictEqual(
       body.characters,
-      GAME_DATA.characters.map((c) => `CHARACTER.${c.id}`),
+      GAME_DATA.characters.filter((c) => !c.beta).map((c) => `CHARACTER.${c.id}`),
     );
     assert.strictEqual((await dispatch(handler, "/api/achievements")).status, 400);
     // Anyone can look at a player's badges by profile id, signed in or not (they are shared like the
@@ -1245,6 +1245,14 @@ async function main() {
     assert.strictEqual((await dispatch(handler, "/api/achievements?scope=profile&profileId=99999")).status, 404);
   }
 
+  // Beta characters are ignored by the A10 badges.
+  {
+    const chars = ["CHARACTER.IRONCLAD", "CHARACTER.SILENT"];
+    const win = (character, result = 1) => ({ character, ascension: 10, win: result, run_time: 1800 });
+    const [a10, streak] = computeAchievements([win(chars[0]), win("CHARACTER.FOOL", 0), win(chars[1])], chars);
+    assert.ok(a10.earned && streak.earned, "a Fool loss doesn't break the streak");
+  }
+
   // Earned badges are kept when the requirement grows, marked outdated; earning it again clears that.
   {
     const { profileAchievements } = require("../lib/achievements");
@@ -1254,7 +1262,7 @@ async function main() {
         sql: "INSERT INTO profiles (username, password_salt, password_hash, created_at) VALUES ('vet','s','h',0)",
       })).lastInsertRowid,
     );
-    const all = GAME_DATA.characters.map((c) => `CHARACTER.${c.id}`);
+    const all = GAME_DATA.characters.filter((c) => !c.beta).map((c) => `CHARACTER.${c.id}`);
     const addWin = async (i, character) => {
       await bDb.batch([
         { sql: "INSERT INTO runs (run_id, character, ascension, win, run_time, start_time) VALUES (?,?,10,1,1800,?)", args: [`w${i}`, character, i] },
@@ -1270,7 +1278,7 @@ async function main() {
     let result = Object.fromEntries((await profileAchievements(bDb, p)).badges.map((b) => [b.id, b]));
     assert.strictEqual(result.all_a10.earned, true, "kept");
     assert.strictEqual(result.all_a10.outdated, true);
-    const lastName = GAME_DATA.characters.at(-1).name;
+    const lastName = GAME_DATA.characters.filter((c) => !c.beta).at(-1).name;
     assert.ok(result.all_a10.outdatedNote.includes(`${lastName} has been added`), result.all_a10.outdatedNote);
     assert.strictEqual(result.all_a10.earnedAt, 1);
     assert.strictEqual(result.rotating_streak.earned, false, "never earned, so nothing to keep");

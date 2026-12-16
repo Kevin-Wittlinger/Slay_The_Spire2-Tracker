@@ -9,6 +9,8 @@
 //   - an Ancient (act 2 or 3 relic event): add its name to `ancients`.
 //   - a multiplayer-only card: add it to `coopCards`.
 //   - a higher ascension: raise `maxAscension` and add img/ascension/<level>.png.
+//   - a character only on the game's beta branch: mark it `beta: true`, so badges don't ask for it.
+//     Delete the mark when it reaches the main branch.
 // Ids are the game's own, without the "CHARACTER." / "RELIC." / "CARD." prefix.
 
 const GAME_DATA = {
@@ -20,7 +22,7 @@ const GAME_DATA = {
     { id: "REGENT", name: "Regent", color: "#f2ab3c", logo: [124, 30], startingRelic: "DIVINE_RIGHT" },
     { id: "NECROBINDER", name: "Necrobinder", color: "#e08fec", logo: [177, 27], startingRelic: "BOUND_PHYLACTERY" },
     { id: "DEFECT", name: "Defect", color: "#7cc4ea", logo: [126, 26], startingRelic: "CRACKED_CORE" },
-    { id: "FOOL", name: "Fool", color: "#e9ecf2", logo: [97, 20], startingRelic: "SONG_BOW" },
+    { id: "FOOL", name: "Fool", color: "#e9ecf2", logo: [97, 20], startingRelic: "SONG_BOW", beta: true },
   ],
 
   // Areas in play order. Areas that share an act are alternatives (a run visits one of them).
