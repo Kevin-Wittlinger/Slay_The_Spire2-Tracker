@@ -20,7 +20,15 @@ Signed-in players have an **Account** button with two options:
 - **Change password.** It needs the current password and signs out every other device.
 - **Delete account.** It needs the password, and removes the profile and its runs.
 
-There is no password reset for a forgotten password, because the site doesn't store email addresses.
+The site doesn't store email addresses, so a player who forgets their password has to ask the host to reset it.
+
+### Resetting a password (host only)
+
+    npm run reset-password -- <username>
+
+This prints a temporary password, signs the player out everywhere and clears the sign-in lockout. To reset an
+account on the live site, put `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in `.env` first; without them it
+changes your local database. Make sure the request really comes from the account's owner.
 
 ## Personal achievements
 

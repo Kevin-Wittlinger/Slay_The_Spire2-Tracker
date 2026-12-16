@@ -7,6 +7,7 @@
     "start": "node server.js",
     "test": "node test/smoke.js",
     "db:health": "node scripts/db-health.js",
+    "reset-password": "node scripts/reset-password.js",
     "update:relics": "node scripts/update-relic-info.js",
     "update:map-icons": "node scripts/update-map-icons.js",
     "update:ancient-icons": "node scripts/update-ancient-icons.js",
